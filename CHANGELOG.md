@@ -44,14 +44,14 @@ its own).
 - **Python packages:** FastAPI 0.162.7 → 0.165.0 (configurable limits for request bodies and form parsing),
   pydantic 2.14.3 → 2.14.4, SQLAlchemy 2.1.8 → 2.1.9, python-multipart 0.0.33 → 0.0.34, ReportLab 5.1.0 → 5.1.2, XlsxWriter
   3.3.1 → 3.3.4, a few packages they use, and
-  PyOTP 2.10.0 → 2.12.1. PyOTP 2.12 refuses authenticator keys shorter than 112 bits; PennyWarden still accepts a key
+  PyOTP 2.10.0 → 2.12.2. PyOTP 2.12 refuses authenticator keys shorter than 112 bits; PennyWarden still accepts a key
   you bring along from another authenticator down to 80 bits (16 characters, as since 2.2.0), so existing two-step
   verification keeps working. `THIRD-PARTY-NOTICES.txt` is regenerated.
 - **pypdf 6.21 → 7.2** (a major version, from #598), which joins the report pages and the PDF attachments shown in
   the Audit and Close reports. Nothing changes in the reports; attached PDFs, including rotated ones, are drawn as
   before.
-- **Web page:** Recharts 3.10.1 → 3.11.1 (the dashboard and report charts).
-- **Build tools** (not shipped): Vite 8.3.8 → 8.4.0.
+- **Web page:** Recharts 3.10.1 → 3.11.2 (the dashboard and report charts).
+- **Build tools** (not shipped): Vite 8.3.8 → 8.4.0; HTTPX 0.28.1 → 0.29.0 (used by the tests only).
 
 ## 2.5.0 — 2026-11-23
 Events whose proceeds are paid later, shorter Audit / Close reports and a budget proposal presentation. The monthly
