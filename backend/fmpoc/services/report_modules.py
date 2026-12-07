@@ -66,7 +66,8 @@ def _bounds_page(doc, section: dict, kind: str, title: str, rows: list[tuple[str
     """The start or end page of a module section (the same shape as the events' start / end pages)."""
     start = kind == "start"
     head = f"{'Start' if start else 'End'} of {section['thing']}"
-    out = [R._Mark(doc, head), Spacer(1, 1.2 * inch), R.PM(head, "cover_sub"), Spacer(1, 6),
+    out = [R._Mark(doc, head), *([R._TocEntry(doc, f"{section['label']} - {doc.fy_name}")] if start else []),
+           Spacer(1, 1.2 * inch), R.PM(head, "cover_sub"), Spacer(1, 6),
            R.PM(escape(title), "cover_title"), Spacer(1, 0.5 * inch), R._kv(rows, w1=1.8 * inch), Spacer(1, 14),
            R._SectionNote(doc, section, kind), Spacer(1, 8)]
     if off_note:

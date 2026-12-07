@@ -33,7 +33,7 @@ def sections(pages: list[str]) -> list[tuple[int, int]]:
 def test_each_account_is_framed_by_a_start_and_an_end_page(env, base):
     fy = base["fy"]["id"]
     a1, other, (t1, t2, t3) = two_accounts(env, base)
-    for url in (f"/api/reports/audit?fiscal_year_id={fy}", f"/api/reports/fy-close?fiscal_year_id={fy}"):
+    for url in (f"/api/reports/audit?fiscal_year_id={fy}&include_toc=false", f"/api/reports/fy-close?fiscal_year_id={fy}&include_toc=false"):
         pages = texts(env.auditor.get(url).content)
         total = len(pages)
         secs = sections(pages)
