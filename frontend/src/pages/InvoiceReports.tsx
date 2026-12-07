@@ -14,6 +14,9 @@ const AS_OF = new Set(["inv-open", "inv-aging"]);
 // to the day it is opened (#528) - fixed dates the user chose are remembered as they are
 const today = todayIso;
 const monthStart = monthStartIso;
+// 2.6.0: a date being typed into a date box is empty (or a year like 0002) until it is complete - the report only runs
+// for complete dates
+const fullDate = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d || "") && Number(d.slice(0, 4)) >= 1900;
 
 export function InvoiceReport({ rid, initial, onRun, actions }: Props) {
   const asOf = AS_OF.has(rid);
@@ -34,14 +37,19 @@ export function InvoiceReport({ rid, initial, onRun, actions }: Props) {
     ? { as_of: v.as_of, customer_entity_id: rid === "inv-open" ? v.customer_entity_id : null }
     : { date_from: v.date_from, date_to: v.date_to, customer_entity_id: needCustomer ? v.customer_entity_id : null,
         status: rid === "inv-register" ? v.status || null : null, by: rid === "inv-sales" ? v.by : null };
-  const ready = !needCustomer || !!v.customer_entity_id;
+  const datesOk = asOf ? fullDate(v.as_of) : fullDate(v.date_from) && fullDate(v.date_to);
+  const ready = datesOk && (!needCustomer || !!v.customer_entity_id);
   const url = (format: string, download = false) => ready ? `/api/invoices/reports/${rid}${qs({ ...params, format, download: download || null })}` : null;
   const key = JSON.stringify(params);
   useEffect(() => {
     setData(null);
     setErr(null);
     if (!ready) return;
-    api.get(url("json")!).then(setData, setErr);
+    // 2.6.0: a reply for options that have changed since (one typed key ago) is ignored, so an earlier error can't
+    // show beside the newer data
+    let live = true;
+    api.get(url("json")!).then((d) => { if (live) setData(d); }, (x) => { if (live) setErr(x); });
+    return () => { live = false; };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const openMail = () => { setSent(false); api.get(`/api/invoice-statements/email${qs({ customer_entity_id: v.customer_entity_id })}`).then(setMailFor, setErr); };
   const cname = entities.find((e) => String(e.id) === v.customer_entity_id)?.display_name;
@@ -76,7 +84,8 @@ export function InvoiceReport({ rid, initial, onRun, actions }: Props) {
         onClose={() => setMailFor(null)} onSent={() => { setMailFor(null); setSent(true); }} /> : null}
       {sent ? <div className="alert info" role="status">Statement emailed.</div> : null}
       <ErrorBox error={err} />
-      {!ready ? <p className="muted">Choose the customer.</p> : !data ? (err ? null : <Loading />) : <ReportTables r={data} />}
+      {!datesOk ? <p className="muted" data-testid="inv-report-dates">{asOf ? "Enter the full As of date." : "Enter the full From and To dates."}</p>
+        : !ready ? <p className="muted">Choose the customer.</p> : !data ? (err ? null : <Loading />) : <ReportTables r={data} />}
     </>
   );
 }
