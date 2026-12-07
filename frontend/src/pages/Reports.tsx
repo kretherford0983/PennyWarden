@@ -206,6 +206,12 @@ function RestoreReports() {
   );
 }
 
+// 2.6.0 (#623): the table of contents option of the Audit and Close reports
+const TOC_CHECK = (on: boolean, set: (v: boolean) => void) => (
+  <label className="check" title="Printed after the last page with page numbers i, ii... and not counted in the report's pages, so its page numbers match the PDF's. Its lines link to their pages.">
+    <input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} /> Include table of contents</label>
+);
+
 // 2.6.0 (#609): no option - a module's section is in the report whenever the year has its records
 const MODULE_SECTIONS_HINT = "Events & Fundraisers, Invoices and Donations each get a section after the transactions whenever the Fiscal Year has their records — even if the module has since been turned off — pointing at the pages of the transactions that carry their money.";
 
@@ -213,8 +219,9 @@ const MODULE_SECTIONS_HINT = "Events & Fundraisers, Invoices and Donations each 
 function CloseReport({ fys, initial, onRun, actions }: BodyProps) {
   const cur = currentFy(fys);
   const [fy, setFy] = useState(String(initial.fiscal_year_id || (cur ? cur.id : "")));
+  const [toc, setToc] = useState(initial.include_toc !== false);     // 2.6.0 (#623)
   // 2.6.0 (#609): the events, invoices and donations sections are always included when the year has their records
-  const url = (download: boolean) => `/api/reports/fy-close${qs({ fiscal_year_id: fy, download: download || null })}`;
+  const url = (download: boolean) => `/api/reports/fy-close${qs({ fiscal_year_id: fy, include_toc: toc ? null : false, download: download || null })}`;
   return (
     <>
       <p>The End of Year Audit report for all accounts (VOID transactions included), with the <b>Fiscal Year documents</b> — approval document, audit signoff and other documents — reproduced right after the Fiscal Year review and before the budgets and transactions. A copy is generated automatically when the Fiscal Year is closed and kept with its documents.</p>
@@ -225,8 +232,9 @@ function CloseReport({ fys, initial, onRun, actions }: BodyProps) {
             {fys.map((y) => <option key={y.id} value={y.id}>{y.label}</option>)}
           </select>
         </Field>
+        {TOC_CHECK(toc, setToc)}
       </div>
-      {actions({ open: url(false), download: url(true), onRun: () => onRun({ fiscal_year_id: fy }, fys.find((y) => String(y.id) === fy)?.display_name || "") })}
+      {actions({ open: url(false), download: url(true), onRun: () => onRun({ fiscal_year_id: fy, include_toc: toc }, fys.find((y) => String(y.id) === fy)?.display_name || "") })}
     </>
   );
 }
@@ -234,11 +242,11 @@ function CloseReport({ fys, initial, onRun, actions }: BodyProps) {
 function AuditReport({ fys, accounts, initial, onRun, actions }: BodyProps) {
   const cur = currentFy(fys);
   const [f, setF] = useState({ fiscal_year_id: String(initial.fiscal_year_id || (cur ? cur.id : "")), bank_account_id: String(initial.bank_account_id || ""),
-    include_void: initial.include_void !== false });
+    include_void: initial.include_void !== false, include_toc: initial.include_toc !== false });
   const [sig, setSig] = useState<SigState>(SIG_EMPTY);
   const sigErr = sig.on ? signatureProblem(sig) : null;
   const url = (download: boolean) => {
-    const p = new URLSearchParams(qs({ fiscal_year_id: f.fiscal_year_id, bank_account_id: f.bank_account_id, include_void: f.include_void, download: download || null }).slice(1));
+    const p = new URLSearchParams(qs({ fiscal_year_id: f.fiscal_year_id, bank_account_id: f.bank_account_id, include_void: f.include_void, include_toc: f.include_toc ? null : false, download: download || null }).slice(1));
     if (sig.on) {
       p.set("signature_page", "true");
       if (sig.choice === "custom") p.set("signature_text", sig.custom);
@@ -272,11 +280,12 @@ function AuditReport({ fys, accounts, initial, onRun, actions }: BodyProps) {
           </select>
         </Field>
         <label className="check"><input type="checkbox" checked={f.include_void} onChange={(e) => setF({ ...f, include_void: e.target.checked })} /> Include VOID transactions</label>
+        {TOC_CHECK(f.include_toc, (v) => setF({ ...f, include_toc: v }))}
       </div>
       <SignatureOptions sig={sig} setSig={setSig} preview={sig.on && !sigErr ? previewUrl() : null} />
       {sigErr ? <div className="alert warn" role="alert">{sigErr}</div> : null}
       {actions({ open: sigErr ? null : url(false), download: sigErr ? null : url(true),
-        onRun: () => onRun({ fiscal_year_id: f.fiscal_year_id, bank_account_id: f.bank_account_id, include_void: f.include_void },
+        onRun: () => onRun({ fiscal_year_id: f.fiscal_year_id, bank_account_id: f.bank_account_id, include_void: f.include_void, include_toc: f.include_toc },
           `${fys.find((y) => String(y.id) === f.fiscal_year_id)?.display_name || ""} · ${accounts.find((x) => String(x.id) === f.bank_account_id)?.label || "all accounts"}`) })}
       <p className="hint">Large years with many attachments can take a little while to generate. Generating a report is recorded in the audit log.</p>
     </>

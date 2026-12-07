@@ -25,8 +25,8 @@ def test_fundraisers_are_framed_by_a_start_and_an_end_page(env, base):
     env.bm.post("/api/fundraisers", {"name": "Spring Raffle", "start_date": "2027-03-01", "end_date": "2027-03-03",
                                      "budget_ids": [base["inc"]["id"]]})
     fy = base["fy"]["id"]
-    for url in (f"/api/reports/audit?fiscal_year_id={fy}&include_fundraisers=true&signature_page=true",
-                f"/api/reports/fy-close?fiscal_year_id={fy}"):
+    for url in (f"/api/reports/audit?fiscal_year_id={fy}&include_fundraisers=true&signature_page=true&include_toc=false",
+                f"/api/reports/fy-close?fiscal_year_id={fy}&include_toc=false"):
         pages = texts(env.auditor.get(url).content)
         total = len(pages)
         first, last = frame(pages)
@@ -92,7 +92,7 @@ def test_no_frame_without_fundraisers_and_no_option_to_leave_them_out(env, base)
 def test_account_sections_and_the_fundraisers_section_together(env, base):
     a1, other, _ = two_accounts(env, base)
     _setup(env, base)
-    pages = texts(env.auditor.get(f"/api/reports/audit?fiscal_year_id={base['fy']['id']}&include_fundraisers=true").content)
+    pages = texts(env.auditor.get(f"/api/reports/audit?fiscal_year_id={base['fy']['id']}&include_fundraisers=true&include_toc=false").content)
     total = len(pages)
     first, last = frame(pages)
     acct_starts = [i + 1 for i, t in enumerate(pages) if t.startswith("Start of transactions")]

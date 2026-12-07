@@ -2611,6 +2611,11 @@ test("CR-035: fundraiser report PDF; Audit and Close reports can include fundrai
   const audit = await page.getByRole("link", { name: "Open", exact: true }).getAttribute("href");
   expect(audit).not.toContain("include_fundraisers");
   expect((await page.request.get(audit!)).status()).toBe(200);
+  // 2.6.0 (#623): the table of contents is on by default; turning it off is passed on
+  await expect(page.getByLabel("Include table of contents")).toBeChecked();
+  expect(audit).not.toContain("include_toc");
+  await page.getByLabel("Include table of contents").uncheck();
+  expect(await page.getByRole("link", { name: "Open", exact: true }).getAttribute("href")).toContain("include_toc=false");
   await logout(page);
 });
 
@@ -4807,6 +4812,17 @@ test("2.4.0 (#523): a Register User records one payment for several invoices - t
   const last = (await call("GET", "/api/me/report-preferences")).last["inv-register"];
   expect(last.date_to ?? null).toBeNull();
   expect(last.date_from ?? null).toBeNull();
+  // 2.6.0: typing a date by hand - the box is empty until the date is complete. No request goes out for an empty date,
+  // the actions wait, and no "Choose the period" error is left beside the report once the date is typed
+  const emptyFrom: string[] = [];
+  page.on("request", (r) => { if (r.url().includes("/api/invoices/reports/inv-register") && !r.url().includes("date_from=")) emptyFrom.push(r.url()); });
+  await page.getByLabel("From").fill("");
+  await expect(page.getByTestId("inv-report-dates")).toHaveText("Enter the full From and To dates.");
+  await expect(page.getByTestId("report-actions").getByRole("button", { name: "Open", exact: true })).toBeDisabled();
+  await page.getByLabel("From").fill(`${new Date().getFullYear()}-01-01`);
+  await expect(page.getByTestId("inv-report")).toBeVisible();
+  await expect(page.getByText("Choose the period")).toHaveCount(0);
+  expect(emptyFrom).toEqual([]);
   await logout(page);
   await login(page, "admin");
   ({ me, call } = await caller());

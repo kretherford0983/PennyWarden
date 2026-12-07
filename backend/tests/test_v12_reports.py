@@ -63,7 +63,7 @@ def test_cr002_audit_report_structure_and_attachment_order(env, base):
                       confirmations=["NO_FISCAL_YEAR"])  # cross-FY: dated outside, allocated to this FY
     up(env, "fiscal_year", fy, "board-minutes.pdf", make_pdf("BOARDMINUTES", pages=1), client=env.bm)
 
-    r = env.auditor.get(f"/api/reports/audit?fiscal_year_id={fy}")
+    r = env.auditor.get(f"/api/reports/audit?fiscal_year_id={fy}&include_toc=false")   # 2.6.0 (#623): pages counted as printed
     assert r.status_code == 200 and r.headers["content-type"] == "application/pdf"
     assert "inline" in r.headers["content-disposition"] and "FY2027-end-of-year-audit-report.pdf" in r.headers["content-disposition"]
     import os
