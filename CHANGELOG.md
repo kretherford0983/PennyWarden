@@ -25,6 +25,11 @@ its own).
   these reports when the year has their records — the *Include fundraisers* option is gone — and stay in even if the
   module is turned off later (the report notes that it's off). The separate *Non-cash donations received* and *Open
   invoices* pages moved into the new sections; the open invoices are now in the Audit report too.
+- **Invoice reports, typing a date by hand** (Sales tax collected, Invoice register, Sales by product/category,
+  Payments, write-offs, and the as-of reports): typing a date showed "Choose the period" beside the report, because a
+  request sent while the box was still empty answered after the finished one. The report now waits for complete
+  dates ("Enter the full From and To dates", with Open and the downloads off until then), and an answer for options
+  changed since is ignored. The date picker was never affected.
 
 ### User guide
 - **Roles and responsibilities (#610):** a new page under *Users* explains why PennyWarden separates duties; the three
