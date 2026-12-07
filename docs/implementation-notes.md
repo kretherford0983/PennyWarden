@@ -138,6 +138,22 @@ baselines were 10/19 pt and the inset 18 pt. Own footers moved too: donation sta
 0.85 in), the invoice reports and the audit log export (0.3/0.35 in → 0.4 in, bottom margins 0.65 in). Letters,
 invoices and checks keep their layouts (their bottom text is already ≥ 0.6 in, and checks are positioned for the stock).
 
+**2.6.0 — table of contents for the Audit and Close reports (#623, decided with Kyle 2026-12-07, added during
+2.6.0 testing).** `reports._TocEntry` (zero-size flowable) records (title, page, level) as each top-level part is
+laid out: Fiscal Year Review, Fiscal Year documents, Fiscal Year Budgets, each account's start page (or its first
+transaction when the report has one account), "Fundraisers - FYxxxx", "Invoices - FYxxxx", "Donations - FYxxxx", the
+signature page; each event is level 1 (a bookmark only). `_stamp_and_write(toc=True)` builds the contents with
+`_toc_pages` (dot-leader rows, `_TocRow` records each row's rectangle) and appends them after the last page before
+stamping. Rules (spec docs unchanged):
+- **BR-RPT-TOC-001** the contents follow the last page, numbered in lower-case roman numerals, outside "Page n of N"
+  and the audit event's `pages` (`toc_pages` is recorded separately); PDF page labels 1..N then i, ii...
+- **BR-RPT-TOC-002** one line per level-0 part with its first page, linked (`pypdf.annotations.Link`); PDF bookmarks
+  for every part and event, plus "Table of contents" (bookmarks are added with or without the contents pages).
+- Option `include_toc` on `/api/reports/audit` and `/api/reports/fy-close`, default true (the close-time copy too);
+  the Reports page has an *Include table of contents* checkbox on both forms, remembered with the report options.
+- ACs **AC-RPT-TOC-001..006** in `tests/test_v260_report_toc.py`. Tests that count a report's pages or read its last
+  page now ask for `include_toc=false` (or skip the contents pages).
+
 **2.6.0 — Roles and responsibilities guide page (#610, Kyle 2026-11-26).** Documentation of existing rules only
 (BR-002 with the #54 local exception, BR-003, BR-004, the separation-of-duties principle). `docs/guide/users/
 roles-and-responsibilities.md`; the *Who can do what* table is checked tick for tick against `permissions.PERMISSIONS`
