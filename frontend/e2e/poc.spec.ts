@@ -2611,6 +2611,11 @@ test("CR-035: fundraiser report PDF; Audit and Close reports can include fundrai
   const audit = await page.getByRole("link", { name: "Open", exact: true }).getAttribute("href");
   expect(audit).not.toContain("include_fundraisers");
   expect((await page.request.get(audit!)).status()).toBe(200);
+  // 2.6.0 (#623): the table of contents is on by default; turning it off is passed on
+  await expect(page.getByLabel("Include table of contents")).toBeChecked();
+  expect(audit).not.toContain("include_toc");
+  await page.getByLabel("Include table of contents").uncheck();
+  expect(await page.getByRole("link", { name: "Open", exact: true }).getAttribute("href")).toContain("include_toc=false");
   await logout(page);
 });
 

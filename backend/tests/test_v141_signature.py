@@ -11,8 +11,10 @@ def _text(pdf: bytes) -> str:
 
 
 def _last_page(pdf: bytes) -> str:
+    # 2.6.0 (#623): the table of contents follows the report's last page
     r = PdfReader(io.BytesIO(pdf))
-    return " ".join((r.pages[-1].extract_text() or "").split())
+    last = next(p for p in reversed(r.pages) if not (p.extract_text() or "").startswith("Table of contents"))
+    return " ".join((last.extract_text() or "").split())
 
 
 def _person(env, name):
