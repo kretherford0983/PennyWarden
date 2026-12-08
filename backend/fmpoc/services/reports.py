@@ -404,9 +404,7 @@ def _toc_pages(doc: _AuditDoc, title: str) -> tuple[bytes, list]:
     links: list = []
     width = tdoc.width
     f: list = [_Mark(tdoc, "Table of contents"), PM("Table of contents", "h1"),
-               P("These pages are numbered i, ii... and are not counted in the report's pages, so the page numbers "
-                 "listed here are also the PDF's page numbers. When printing, these pages can stay at the end or be "
-                 "moved to just after the title page.", "small"), Spacer(1, 10)]
+               P("These pages are numbered i, ii... and are not counted in the report's pages.", "small"), Spacer(1, 10)]
     f += [_TocRow(t, pg, links, width) for t, pg, level in doc.toc if level == 0]
     tdoc.build(f)
     return buf.getvalue(), links
