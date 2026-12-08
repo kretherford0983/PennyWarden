@@ -52,17 +52,20 @@ its own).
   server, timeout and so on) read as before.
 
 ### Dependencies
-- **Python packages:** FastAPI 0.162.7 → 0.165.0 (configurable limits for request bodies and form parsing),
-  pydantic 2.14.3 → 2.14.4, SQLAlchemy 2.1.8 → 2.1.9, python-multipart 0.0.33 → 0.0.34, ReportLab 5.1.0 → 5.1.2, XlsxWriter
-  3.3.1 → 3.3.4, a few packages they use, and
-  PyOTP 2.10.0 → 2.12.2. PyOTP 2.12 refuses authenticator keys shorter than 112 bits; PennyWarden still accepts a key
-  you bring along from another authenticator down to 80 bits (16 characters, as since 2.2.0), so existing two-step
-  verification keeps working. `THIRD-PARTY-NOTICES.txt` is regenerated.
+- **Python packages:** FastAPI 0.162.7 → 0.165.1 (configurable limits for request bodies and form parsing),
+  pydantic 2.14.3 → 2.14.4, SQLAlchemy 2.1.8 → 2.1.10, python-multipart 0.0.33 → 0.0.34, ReportLab 5.1.0 → 5.1.3,
+  XlsxWriter 3.3.1 → 3.3.5, Uvicorn (the web server) 0.54.0 → 0.55.0, a few packages they use, and PyOTP 2.10.0 →
+  2.12.4. PyOTP 2.12 first refused authenticator keys shorter than 112 bits, then (2.12.4) accepts 80 bits again but
+  warns about keys under 128 bits. PennyWarden accepts a key you bring along from another authenticator down to 80 bits
+  (16 characters, as since 2.2.0), so existing two-step verification keeps working, and the short-key warning (which
+  you see when setting the key up) isn't repeated in the server log at every sign-in. `THIRD-PARTY-NOTICES.txt` is
+  regenerated.
 - **pypdf 6.21 → 7.2** (a major version, from #598), which joins the report pages and the PDF attachments shown in
   the Audit and Close reports. Nothing changes in the reports; attached PDFs, including rotated ones, are drawn as
   before.
-- **Web page:** Recharts 3.10.1 → 3.11.2 (the dashboard and report charts).
-- **Build tools** (not shipped): Vite 8.3.8 → 8.4.0; HTTPX 0.28.1 → 0.29.0 (used by the tests only).
+- **Web page:** Recharts 3.10.1 → 3.11.3 (the dashboard and report charts).
+- **Build tools** (not shipped): Vite 8.3.8 → 8.4.1, @vitejs/plugin-react 6.3.0 → 6.3.1, Playwright 1.65.1 → 1.65.2
+  and HTTPX 0.28.1 → 0.29.0 (used by the tests only).
 
 ## 2.5.0 — 2026-11-23
 Events whose proceeds are paid later, shorter Audit / Close reports and a budget proposal presentation. The monthly
