@@ -202,7 +202,8 @@ React 19 and TypeScript 6 → 7 stay in #598.
 **2.6.0 — PyOTP 2.12 and own keys (Dependabot PR #608).** PyOTP 2.12 raises `ValueError` for a secret under
 `min_secret_length_bits` (112). PennyWarden's generated keys are 160 bits, but #327 accepts a brought-along key from
 16 characters (80 bits). `services/mfa._TOTP` subclasses `pyotp.TOTP` with `min_secret_length_bits = OWN_KEY_MIN * 5`
-and is used for code checks and the provisioning URI. `test_v220_mfa_own_key.py` builds the short key's authenticator
+and is used for code checks and the provisioning URI. PyOTP 2.12.4 lowers the default floor to 80 bits but emits `InsecureSecretWarning` for any key under
+128 bits on every construction; `_TOTP.__init__` ignores that warning (the user saw `short_key` at setup). `test_v220_mfa_own_key.py` builds the short key's authenticator
 with it too.
 
 **2.6.0 (prepared as the 2.5.1 hotfix, PR #606, released in 2.6.0 instead) — email error text (CodeQL py/stack-trace-exposure #16-#18 on main, routers/email.py:43/64/88).** The

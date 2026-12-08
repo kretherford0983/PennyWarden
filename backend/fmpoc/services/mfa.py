@@ -18,6 +18,7 @@ import hashlib
 import hmac
 import secrets
 import time
+import warnings
 from urllib.parse import parse_qs, urlsplit
 
 import pyotp
@@ -98,9 +99,17 @@ def status(db: Session, settings, user: User) -> dict:
 
 # ------------------------------------------------------------------ verification
 class _TOTP(pyotp.TOTP):
-    """2.6.0: pyotp 2.12 refuses keys under 112 bits. PennyWarden's own keys are 160 bits, but a key the user brings
-    along (#327) may be as short as OWN_KEY_MIN characters (80 bits), so codes are checked with that floor."""
+    """2.6.0: pyotp 2.12.0-2.12.2 refused keys under 112 bits. PennyWarden's own keys are 160 bits, but a key the user
+    brings along (#327) may be as short as OWN_KEY_MIN characters (80 bits), so codes are checked with that floor.
+    pyotp 2.12.4 accepts 80 bits again but warns (InsecureSecretWarning) for every key under 128 bits each time one is
+    loaded: the user was already told the key is short when they set it up (`short_key`), so the warning is not
+    repeated in the server log at every sign-in."""
     min_secret_length_bits = OWN_KEY_MIN * 5
+
+    def __init__(self, *args, **kwargs):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", getattr(pyotp, "InsecureSecretWarning", UserWarning))
+            super().__init__(*args, **kwargs)
 
 
 def _check_totp(km, r: UserMfa, code: str, secret_enc: str | None = None) -> int | None:
