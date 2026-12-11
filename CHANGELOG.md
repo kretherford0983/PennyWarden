@@ -6,6 +6,11 @@ Versions are `Breaking.Major.Minor` from 1.6.0 (docs/branching.md).
 The monthly dependency update, React 19 and TypeScript 7, and reminder improvements: web links, editing after
 resolving, attachments when resolving, and a repeating reminder's budget link following into the next Fiscal Year.
 
+### Dependencies
+- **Web page:** React 18.3.1 → 19.3.1, React DOM 18.3.1 → 19.3.1 (from #598). `THIRD-PARTY-NOTICES.txt` is
+  regenerated.
+- **Build tools** (not shipped): @types/react 18.3.12 → 19.3.3, @types/react-dom 18.3.1 → 19.3.0.
+
 ## 2.6.0 — 2026-12-11
 Invoices and donations in the Audit and Close reports, a Roles and responsibilities page in the user guide, the
 monthly dependency update, and the email security fix first prepared as the 2.5.1 hotfix (2.5.1 was not released on
