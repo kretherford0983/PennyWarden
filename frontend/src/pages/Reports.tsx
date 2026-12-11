@@ -1,5 +1,5 @@
 // v1.2 CR-002: reporting interface. 2.3.0 (#375): catalog home, a page per report, one registry.
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useState, type JSX } from "react";
 import { api, money, qs, todayIso } from "../api";
 import { EntityPicker, ErrorBox, Field, Loading } from "../components";
 import { NotAuthorized, useMe } from "../App";

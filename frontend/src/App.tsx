@@ -1,4 +1,4 @@
-import { Suspense, createContext, lazy, useContext, useEffect, useState } from "react";
+import { Suspense, createContext, lazy, useContext, useEffect, useState, type JSX } from "react";
 import { api, setCsrf } from "./api";
 import { Link, match, useRouter } from "./router";
 import { Loading } from "./components";
