@@ -8,3 +8,7 @@ declare module "*?raw" {
 interface ImportMeta {
   glob(pattern: string, options: { query: string; import: string; eager: true }): Record<string, unknown>;
 }
+
+// 2.7.0 (#598): TypeScript 6+ checks side-effect imports (noUncheckedSideEffectImports), so the stylesheet
+// imported in main.tsx needs a declaration. Vite bundles it.
+declare module "*.css";
