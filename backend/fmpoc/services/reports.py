@@ -22,6 +22,7 @@ from xml.sax.saxutils import escape
 
 from PIL import Image as PILImage
 from pypdf import PdfReader, PdfWriter, Transformation
+from pypdf.annotations import Link
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_RIGHT
 from reportlab.lib.pagesizes import letter
@@ -170,6 +171,23 @@ class _Mark(Flowable):
         self._d.page_labels[self.canv.getPageNumber()] = self._label
 
 
+class _TocEntry(Flowable):
+    """2.6.0 (#623): zero-size flowable that records where a top-level part of the report starts, for the table of
+    contents and the PDF bookmarks. level 0 = a contents line and a bookmark; level 1 = a bookmark under the last
+    level-0 part only (the events inside the Fundraisers section)."""
+
+    def __init__(self, doc: "_AuditDoc", title: str, level: int = 0):
+        super().__init__()
+        self._d, self._title, self._level = doc, title, level
+
+    def wrap(self, aw, ah):
+        return 0, 0
+
+    def draw(self):
+        if hasattr(self._d, "toc"):
+            self._d.toc.append((self._title, self.canv.getPageNumber(), self._level))
+
+
 class _SectionNote(Flowable):
     """1.6.7: reserves two lines on an account's start / end page and remembers where they are. The page range of
     the account's section is only known once the whole report is laid out, so the text is stamped afterwards."""
@@ -283,7 +301,8 @@ class _SignLine(Flowable):
 
 def _signature_page(doc: "_AuditDoc", sp) -> list:
     """Date line at the top, the wording, then up to five signature lines stacked vertically (~1 inch each)."""
-    f: list = [_Mark(doc, "Audit review signatures"), Spacer(1, 0.25 * inch), _SignLine(2.3 * inch, "Date"),
+    f: list = [_Mark(doc, "Audit review signatures"), _TocEntry(doc, "Audit review signatures"), Spacer(1, 0.25 * inch),
+               _SignLine(2.3 * inch, "Date"),
                Spacer(1, 0.45 * inch)]
     for para in [x.strip() for x in sp.text.split("\n\n") if x.strip()]:
         f += [P(para, "sig_body"), Spacer(1, 10)]
@@ -303,6 +322,7 @@ class _AuditDoc(SimpleDocTemplate):
         self.slots: list[tuple[int, float, float, float, float, object]] = []  # page, x, y, w, h, pypdf page
         self.sections: list[dict] = []  # 1.6.7: one per bank account when the report covers several
         self.tx_pages: dict[int, int] = {}  # 2.5.0 (#589): transaction id -> first page of its detail page
+        self.toc: list[tuple[str, int, int]] = []  # 2.6.0 (#623): (title, page, level) of each part, in order
 
     def afterPage(self):
         self.page_labels.setdefault(self.page, self.current_label)
@@ -339,8 +359,60 @@ def _brand_page(c, theme, w: float, h: float, first: bool) -> None:
                     lw, lh, mask="auto", preserveAspectRatio=True)
 
 
-def _stamp_and_write(reader_bytes: bytes, doc: _AuditDoc, path: str, title: str) -> int:
-    """Merges the reserved PDF-attachment slots (vector, scaled) and stamps footers."""
+def _roman(n: int) -> str:
+    out = ""
+    for v, r in ((1000, "m"), (900, "cm"), (500, "d"), (400, "cd"), (100, "c"), (90, "xc"), (50, "l"), (40, "xl"),
+                 (10, "x"), (9, "ix"), (5, "v"), (4, "iv"), (1, "i")):
+        while n >= v:
+            out, n = out + r, n - v
+    return out
+
+
+class _TocRow(Flowable):
+    """One contents line: the part, dot leaders and its page; remembers where it was drawn for the link."""
+
+    def __init__(self, title: str, page: int, links: list, width: float):
+        super().__init__()
+        self.title, self.page, self.links, self.width = title, page, links, width
+
+    def wrap(self, aw, ah):
+        return self.width, 18
+
+    def draw(self):
+        c = self.canv
+        c.setFont(_FONT, 11)
+        c.setFillColor(branding.pick("#000000", "on_surface"))
+        num = str(self.page)
+        tw = c.stringWidth(self.title[:90], _FONT, 11)
+        nw = c.stringWidth(num, _FONT, 11)
+        c.drawString(0, 4, self.title[:90])
+        c.drawRightString(self.width, 4, num)
+        dot = c.stringWidth(".", _FONT, 11) + 1.5
+        x = tw + 6
+        while x < self.width - nw - 6:
+            c.drawString(x, 4, ".")
+            x += dot
+        x0, y0 = c.absolutePosition(0, 0)
+        self.links.append((c.getPageNumber(), x0, y0, x0 + self.width, y0 + 16, self.page))
+
+
+def _toc_pages(doc: _AuditDoc, title: str) -> tuple[bytes, list]:
+    """2.6.0 (#623): the contents pages as a PDF of their own, and the link rectangles (contents page, x0, y0, x1, y1,
+    target page)."""
+    buf = io.BytesIO()
+    tdoc = _AuditDoc(buf, title=title)
+    links: list = []
+    width = tdoc.width
+    f: list = [_Mark(tdoc, "Table of contents"), PM("Table of contents", "h1"),
+               P("These pages are numbered i, ii... and are not counted in the report's pages.", "small"), Spacer(1, 10)]
+    f += [_TocRow(t, pg, links, width) for t, pg, level in doc.toc if level == 0]
+    tdoc.build(f)
+    return buf.getvalue(), links
+
+
+def _stamp_and_write(reader_bytes: bytes, doc: _AuditDoc, path: str, title: str, toc: bool = False) -> int:
+    """Merges the reserved PDF-attachment slots (vector, scaled) and stamps footers. toc (2.6.0 #623): appends the
+    table of contents after the last page (numbered i, ii..., outside the page count), with links and bookmarks."""
     writer = PdfWriter(clone_from=PdfReader(io.BytesIO(reader_bytes)))
     for page_no, x, y, w, h, src in doc.slots:
         box = src.cropbox
@@ -350,6 +422,12 @@ def _stamp_and_write(reader_bytes: bytes, doc: _AuditDoc, path: str, title: str)
               .translate(x + (w - sw * s) / 2, y + (h - sh * s) / 2))
         writer.pages[page_no - 1].merge_transformed_page(src, op, over=True)
     total = len(writer.pages)
+    toc_links: list = []
+    if toc and any(level == 0 for _t, _p, level in getattr(doc, "toc", [])):
+        toc_pdf, toc_links = _toc_pages(doc, title)
+        for pg in PdfReader(io.BytesIO(toc_pdf)).pages:
+            writer.add_page(pg)
+    doc.toc_pages = len(writer.pages) - total
     # 1.6.7: account sections - every page of a section carries "<account> - section page k of n" in the footer,
     # and the start / end pages state the section's page range, so a reviewer can tell that no page is missing.
     in_section: dict[int, str] = {}
@@ -362,10 +440,13 @@ def _stamp_and_write(reader_bytes: bytes, doc: _AuditDoc, path: str, title: str)
         for pg in range(first, last + 1):
             in_section[pg] = f"{sec['label']} - section page {pg - first + 1} of {n}"
         span = f"pages {first} to {last} of {total} ({n} pages, counting this start page and the end page)"
-        # 1.7.1 (#59): the fundraisers have a section of their own, worded for what it holds
-        fr = sec.get("kind") == "fundraisers"
-        what = "The fundraisers section" if fr else "This account's section"
-        thing, whose = ("fundraisers", "") if fr else ("transactions", " for this account")
+        # 1.7.1 (#59): the fundraisers have a section of their own, worded for what it holds; 2.6.0 (#609): so do the
+        # invoices and the donations
+        kind = sec.get("kind")
+        if kind in ("fundraisers", "invoices", "donations"):
+            what, thing, whose = f"The {kind} section", kind, ""
+        else:
+            what, thing, whose = "This account's section", "transactions", " for this account"
         notes.setdefault(first, []).append((sec["start"][1], sec["start"][2], [
             f"{what}: {span}.",
             f"Its last page is page {last}, headed \"End of {thing}\"{whose}."]))
@@ -389,8 +470,12 @@ def _stamp_and_write(reader_bytes: bytes, doc: _AuditDoc, path: str, title: str)
         left = FOOTER_X + (_MARK_H * 1.1 * _aspect(theme.logo_mark_size) + 6 if theme.logo_mark else 0)
         c.setFont(_FONT, 7)
         c.setFillColor(branding.pick("#444444", "on_surface_variant"))
-        c.drawString(left, FOOTER_Y, f"{title}  ·  {doc.page_labels.get(i + 1, '')}"[:160])
-        c.drawRightString(w - FOOTER_X, FOOTER_Y, f"Page {i + 1} of {total}")
+        if i >= total:      # 2.6.0 (#623): a contents page - roman numbers, outside the page count
+            c.drawString(left, FOOTER_Y, f"{title}  ·  Table of contents"[:160])
+            c.drawRightString(w - FOOTER_X, FOOTER_Y, _roman(i - total + 1))
+        else:
+            c.drawString(left, FOOTER_Y, f"{title}  ·  {doc.page_labels.get(i + 1, '')}"[:160])
+            c.drawRightString(w - FOOTER_X, FOOTER_Y, f"Page {i + 1} of {total}")
         if theme.footer_text:
             c.drawString(left, FOOTER_Y2, theme.footer_text[:branding.FOOTER_MAX])
         if i + 1 in in_section:
@@ -403,6 +488,21 @@ def _stamp_and_write(reader_bytes: bytes, doc: _AuditDoc, path: str, title: str)
         c.save()
         buf.seek(0)
         page.merge_page(PdfReader(buf).pages[0])
+    # 2.6.0 (#623): bookmarks for the parts (events under their section), links from the contents, page labels
+    parent = None
+    for t, pg, level in getattr(doc, "toc", []):
+        if 1 <= pg <= total:
+            if level == 0:
+                parent = writer.add_outline_item(t, pg - 1)
+            else:
+                writer.add_outline_item(t, pg - 1, parent=parent)
+    if doc.toc_pages:
+        writer.add_outline_item("Table of contents", total)
+        for cpage, x0, y0, x1, y1, target in toc_links:
+            writer.add_annotation(page_number=total + cpage - 1,
+                                  annotation=Link(rect=(x0, y0, x1, y1), target_page_index=target - 1))
+        writer.set_page_label(0, total - 1, style="/D", start=1)
+        writer.set_page_label(total, len(writer.pages) - 1, style="/r", start=1)
     writer.add_metadata({"/Title": title, "/Producer": "PennyWarden"})
     with open(path, "wb") as fh:
         writer.write(fh)
@@ -452,7 +552,9 @@ def _attachment_flowables(doc: _AuditDoc, settings, a: Attachment, heading: str,
         reader = PdfReader(io.BytesIO(data))
         if reader.is_encrypted and not reader.decrypt(""):
             raise ValueError("encrypted")
-        pages = list(reader.pages)
+        # 2.6.0 (pypdf 7): a page's content can only be rewritten (transfer_rotation_to_content) once it belongs to a
+        # writer, so the attachment is opened as a copy in a writer of its own
+        pages = list(PdfWriter(clone_from=reader).pages)
         if not pages:
             raise ValueError("no pages")
         for p in pages:
@@ -596,7 +698,7 @@ FY_DOC_LABELS = {"APPROVAL": "Approval document", "AUDIT_SIGNOFF": "Audit Signof
 @branding.themed
 def build_audit_report(db: Session, ctx, settings, fy: FiscalYear, account_id: int | None = None,
                        include_void: bool = True, layout: str = "audit", signature=None,
-                       fundraisers: bool = False) -> tuple[str, str, dict]:
+                       toc: bool = True) -> tuple[str, str, dict]:
     """Returns (temp file path, download filename, summary). Caller deletes the file.
 
     Layout "audit" (v1.2.1 CR-002; v1.3 Q5): page 1 title page; page 2 Fiscal Year Review introduction; pages 3-n
@@ -605,8 +707,13 @@ def build_audit_report(db: Session, ctx, settings, fy: FiscalYear, account_id: i
     Layout "close" (v1.3 CR-008, Fiscal Year Close report): identical, with the Fiscal Year documents (Approval,
     Audit Signoff, other) inserted after the Fiscal Year Review and before the budgets and transactions.
     signature (v1.4.1 CR-016, audit layout): a resolved signatures.SignaturePage appended as the last page.
-    fundraisers (v1.6.2 CR-035): the Fiscal Year's fundraisers (module on, not archived, a budget in this year) after
-    the transactions and before the signature page - each complete, even when it spans a second Fiscal Year.
+    toc (2.6.0 #623, BR-RPT-TOC-001/002): a table of contents of the report's top-level parts, printed after the last
+    page with roman page numbers (i, ii...) and outside the page count, so page n of the report stays page n of the PDF;
+    its lines link to their pages. The PDF's bookmarks list the same parts (and each event) either way.
+    Module sections (2.6.0 #609, BR-RPT-MOD-001): after the transactions and before the signature page, the Fiscal
+    Year's events (v1.6.2 CR-035: not archived, a budget in this year - each complete, even when it spans a second
+    Fiscal Year), invoices and donations - each exactly when the year has that module's data, whatever the module's
+    switch says now. There is no option to leave one out (the Events option was removed in 2.6.0).
     """
     close_layout = layout == "close"
     report_name = "Fiscal Year Close Report" if close_layout else "End of Year Audit Report"
@@ -618,6 +725,7 @@ def build_audit_report(db: Session, ctx, settings, fy: FiscalYear, account_id: i
     title = f"{report_name} — {fy.display_name} — {ws.name}"
     buf = io.BytesIO()
     doc = _AuditDoc(buf, title=report_name, author=ws.name)
+    doc.fy_name = fy.display_name
     tree = bsvc.tree(db, fy)
     check = closure_check(db, fy)
     txns = audit_transactions(db, ctx.workspace_id, fy, account_id, include_void)
@@ -629,6 +737,8 @@ def build_audit_report(db: Session, ctx, settings, fy: FiscalYear, account_id: i
     order = {"APPROVAL": 0, "AUDIT_SIGNOFF": 1}
     fy_atts.sort(key=lambda a: (order.get(a.document_type or "UNSPECIFIED", 2), a.id))
     att_cache = {t.id: _attachments_for(db, t) for t in txns}
+    from . import report_modules as _rm
+    links = _rm.allocation_links(db, [al.id for t in txns for al in t.live_allocations])   # 2.6.0 (#609)
     now = utcnow()
     scope = (accts[account_id].account_name + " - " + bank.masked(accts[account_id]) if account_id
              else "All register-enabled accounts")
@@ -662,8 +772,15 @@ def build_audit_report(db: Session, ctx, settings, fy: FiscalYear, account_id: i
         row = per_acct[t.bank_account_id]
         row[0] += 1
         row[1 if t.transaction_type == "DEPOSIT" else 2] += t.total_cents
-    frs = fsvc.for_fiscal_year_report(db, ctx.workspace_id, fy) if fundraisers else []
-    f += [_Mark(doc, "Fiscal Year Review"), PM("Fiscal Year Review", "h1"),
+    frs = fsvc.for_fiscal_year_report(db, ctx.workspace_id, fy, any_switch=True)   # 2.6.0 (#609): data decides
+    from . import report_modules as rmod
+    switches = rmod.module_switches(db, ctx.workspace_id)
+    inv_f, inv_section, n_inv = rmod.invoice_flowables(db, doc, fy, account_id, in_report, users, switches["invoices"])
+    don_f, don_section, n_don = rmod.donation_flowables(db, doc, fy, account_id, in_report, users, switches["donations"])
+    modules = [name + ("" if on else " (module currently off)") for name, has, on in (
+        ("Events & Fundraisers", bool(frs), switches["events"]), ("Invoices", bool(inv_f), switches["invoices"]),
+        ("Donations", bool(don_f), switches["donations"])) if has]
+    f += [_Mark(doc, "Fiscal Year Review"), _TocEntry(doc, "Fiscal Year Review"), PM("Fiscal Year Review", "h1"),
           P(f"This report documents Fiscal Year {fy.display_name} ({fy.start_date} to {fy.end_date}) for {ws.name}. "
             "It is organised as follows: this review summary; "
             + ("the Fiscal Year documents (approval, audit signoff and other supporting documents); the Fiscal Year "
@@ -675,11 +792,19 @@ def build_audit_report(db: Session, ctx, settings, fy: FiscalYear, account_id: i
                if len({t.bank_account_id for t in txns}) > 1 else "")
             + (" The fundraisers follow the transactions, between a \"Start of fundraisers\" page and an \"End of "
                "fundraisers\" page that state their page range. Each lists its transactions with the page where "
-               "they are printed above; their attachments are not reproduced a second time." if frs else ""), "body"),
+               "they are printed above; their attachments are not reproduced a second time." if frs else "")
+            + (" The invoices and the donations follow in sections of their own, each between a start page and an "
+               "end page, pointing at the pages of the transactions that carry their money."
+               if inv_f and don_f else " The invoices follow in a section of their own, between a start page and an "
+               "end page, pointing at the pages of the transactions that carry their money." if inv_f else
+               " The donations follow in a section of their own, between a start page and an end page, pointing at "
+               "the pages of the transactions that carry their money." if don_f else ""), "body"),
           Spacer(1, 8), PM("Activity summary", "h2"),
           _kv([("Transactions", f"{len(txns)} in this report — {len(active)} active, {len(txns) - len(active)} VOID"),
                ("Deposits (active)", money(dep)), ("Withdrawals (active)", money(wd)), ("Net", money(dep - wd)),
-               ("Attachments", f"{n_att} transaction/allocation attachment(s); {len(fy_atts)} Fiscal Year document(s)")])]
+               ("Attachments", f"{n_att} transaction/allocation attachment(s); {len(fy_atts)} Fiscal Year document(s)"),
+               ("Module sections", ", ".join(modules) if modules else "None: no optional module has records in this "
+                                                                      "Fiscal Year")])]
     if per_acct:
         data = [[PM(f"<b>{h}</b>", "cell") for h in ("Account", "Transactions", "Deposits", "Withdrawals")]]
         for aid, (n, d, w) in sorted(per_acct.items(), key=lambda kv: accts[kv[0]].account_name.lower()):
@@ -726,7 +851,7 @@ def build_audit_report(db: Session, ctx, settings, fy: FiscalYear, account_id: i
 
     # ---- Close report only: Fiscal Year documents before the budgets and transactions (v1.3 CR-008)
     if close_layout:
-        f += [_Mark(doc, "Fiscal Year documents"), PM("Fiscal Year documents", "h1")]
+        f += [_Mark(doc, "Fiscal Year documents"), _TocEntry(doc, "Fiscal Year documents"), PM("Fiscal Year documents", "h1")]
         if fy.approval_no_attachment and not any(a.document_type == "APPROVAL" for a in fy_atts):
             f.append(P("Approval document: none — the Fiscal Year is marked as having no approval document"
                        + (f" ({fy.approval_no_attachment_reason})." if fy.approval_no_attachment_reason else "."), "body"))
@@ -743,50 +868,15 @@ def build_audit_report(db: Session, ctx, settings, fy: FiscalYear, account_id: i
         f.append(PageBreak())
 
     # ---- budgets
-    f += [_Mark(doc, "Budgets")] + _budget_section(tree) + [PageBreak()]
+    f += [_Mark(doc, "Budgets"), _TocEntry(doc, "Fiscal Year Budgets")] + _budget_section(tree) + [PageBreak()]
 
-    # ---- 2.2.0 (#325): items (non-cash donations) received in the year - never in the register
-    if account_id is None:
-        from . import donations as don_svc
-        items = don_svc.non_cash_received(db, ctx.workspace_id, fy.start_date, fy.end_date)
-        if items:
-            rows = [[PM("<b>Received</b>", "cell"), PM("<b>Donor</b>", "cell"), PM("<b>Item</b>", "cell"),
-                     PM("<b>Our estimate</b>", "cellr"), PM("<b>Receipt</b>", "cell")]]
-            for x in items:
-                est = money(x["value_cents"]) if x["value_cents"] else (
-                    f"none ({x['no_value_reason']})" if x["no_value_reason"] else "Value not entered")
-                rows.append([P(x["date"].strftime("%m/%d/%Y"), "cell"), P(x["donor"], "cell"), P(x["description"], "cell"),
-                             P(est, "cellr"), P(x["receipt"] or "", "cell")])
-            f += [_Mark(doc, "Non-cash donations received"), PM("Non-cash donations received", "h1"),
-                  P("Items donated to the organization and received in this Fiscal Year. They are not in the register "
-                    "(nothing was deposited); receipts list them by description only. The estimate is the "
-                    "organization's own, for its records.", "small"), Spacer(1, 4),
-                  _grid(rows, [0.8 * inch, 1.7 * inch, FRAME_W - 12 - 4.7 * inch, 1.2 * inch, 1.0 * inch]),
-                  PageBreak()]
-
-    # ---- 2.4.0 (#255): Close report only - invoices still open at the year's end, for information (they don't
-    # block the close: BR-013/014 unchanged)
-    if close_layout and account_id is None:
-        from . import invoice_reports as inv_rep
-        open_rows = sorted(inv_rep._open_rows(db, ctx.workspace_id, fy.end_date, None), key=lambda r: (r["due_date"], r["number"]))
-        if open_rows:
-            rows = [[PM("<b>Invoice</b>", "cell"), PM("<b>Customer</b>", "cell"), PM("<b>Date</b>", "cell"),
-                     PM("<b>Due</b>", "cell"), PM("<b>Total</b>", "cellr"), PM("<b>Open</b>", "cellr")]]
-            for x in open_rows:
-                rows.append([P(x["number"], "cell"), P(x["customer"], "cell"), P(x["invoice_date"].strftime("%m/%d/%Y"), "cell"),
-                             P(x["due_date"].strftime("%m/%d/%Y"), "cell"), P(money(x["total"]), "cellr"), P(money(x["open"]), "cellr")])
-            rows.append([PM("<b>Total open</b>", "cell"), P("", "cell"), P("", "cell"), P("", "cell"), P("", "cell"),
-                         PM(f"<b>{money(sum(x['open'] for x in open_rows))}</b>", "cellr")])
-            f += [_Mark(doc, "Open invoices"), PM("Open invoices at the year's end", "h1"),
-                  P(f"Invoices with a balance open on {fy.end_date.strftime('%m/%d/%Y')} (payments dated after it not "
-                    "counted). For information: open invoices don't prevent closing the Fiscal Year.", "small"),
-                  Spacer(1, 4),
-                  _grid(rows, [1.3 * inch, FRAME_W - 12 - 5.3 * inch, 0.9 * inch, 0.9 * inch, 1.1 * inch, 1.1 * inch]),
-                  PageBreak()]
+    # 2.6.0 (#609): the non-cash donations page (2.2.0 #325) and the Close report's open-invoices page (2.4.0 #255)
+    # moved into the Donations and Invoices sections after the transactions.
 
     # ---- one or more pages per transaction
     if not txns:
-        f += [_Mark(doc, "Transactions"), PM("Transactions", "h1"), P("No transactions for this Fiscal Year.", "body")]
+        f += [_Mark(doc, "Transactions"), _TocEntry(doc, "Transactions"), PM("Transactions", "h1"),
+              P("No transactions for this Fiscal Year.", "body")]
     # 1.6.7: with several accounts in the report, each account's transactions sit between a start page and an end page
     acct_order = list(dict.fromkeys(t.bank_account_id for t in txns))
     sectioned = len(acct_order) > 1
@@ -811,7 +901,8 @@ def build_audit_report(db: Session, ctx, settings, fy: FiscalYear, account_id: i
             rows.append(("Next", f"{accts[nxt].account_name} - {bank.masked(accts[nxt])}" if nxt
                          else "This was the last account in the report."))
         head = "Start of transactions" if start else "End of transactions"
-        return [_Mark(doc, f"{head} — {a.account_name}"), Spacer(1, 1.2 * inch),
+        return [_Mark(doc, f"{head} — {a.account_name}"),
+                *([_TocEntry(doc, f"{a.account_name} - {bank.masked(a)}")] if start else []), Spacer(1, 1.2 * inch),
                 PM(head, "cover_sub"), Spacer(1, 6),
                 PM(escape(f"{a.account_name} - {bank.masked(a)}"), "cover_title"), Spacer(1, 0.5 * inch),
                 _kv(rows, w1=1.8 * inch), Spacer(1, 14), _SectionNote(doc, sec, kind), Spacer(1, 8),
@@ -828,6 +919,8 @@ def build_audit_report(db: Session, ctx, settings, fy: FiscalYear, account_id: i
             section = {"account_id": a.id, "label": f"{a.account_name} {bank.masked(a)}"}
             doc.sections.append(section)
             f += section_page(section, "start")
+        if not sectioned and i_t == 0:      # 2.6.0 (#623): one account - its transactions start here
+            f.append(_TocEntry(doc, f"{a.account_name} - {bank.masked(a)}"))
         parent_atts, by_alloc, removed = att_cache[t.id]
         live = t.live_allocations
         void = t.status == "VOID"
@@ -857,6 +950,9 @@ def build_audit_report(db: Session, ctx, settings, fy: FiscalYear, account_id: i
                 oa = accts[other.bank_account_id]
                 extra.append(("Transfer", f"{'to' if t.transaction_type == 'WITHDRAWAL' else 'from'} {oa.account_name} "
                                           f"{bank.masked(oa)} (transaction #{other.id})"))
+        linked = [x for al in live for x in links.get(al.id, [])]
+        if linked:      # 2.6.0 (#609): the invoice or donation this money belongs to (its section lists this page)
+            extra.append(("Linked to", "; ".join(dict.fromkeys(linked))))
         if t.no_attachment:
             extra.append(("Documentation", f"Marked 'no attachment will be provided': {t.no_attachment_reason or '(no reason)'}"))
         di = doc_items.get(t.id)
@@ -911,7 +1007,8 @@ def build_audit_report(db: Session, ctx, settings, fy: FiscalYear, account_id: i
                 ("First fundraiser", f"{frs[0].name} — {when(frs[0])}"),
                 ("Last fundraiser", f"{frs[-1].name} — {when(frs[-1])}")]
         head = "Start of fundraisers" if start else "End of fundraisers"
-        out = [_Mark(doc, head), Spacer(1, 1.2 * inch), PM(head, "cover_sub"), Spacer(1, 6),
+        out = [_Mark(doc, head), *([_TocEntry(doc, f"Fundraisers - {fy.display_name}")] if start else []),
+               Spacer(1, 1.2 * inch), PM(head, "cover_sub"), Spacer(1, 6),
                PM(escape(f"Fundraisers — {fy.display_name}"), "cover_title"), Spacer(1, 0.5 * inch),
                _kv(rows, w1=1.8 * inch), Spacer(1, 14), _SectionNote(doc, fr_section, kind), Spacer(1, 8)]
         if start:
@@ -938,6 +1035,11 @@ def build_audit_report(db: Session, ctx, settings, fy: FiscalYear, account_id: i
         f.append(PageBreak())
     if frs:
         f += fundraisers_page("end")
+    for part in (inv_f, don_f):     # 2.6.0 (#609)
+        if part:
+            if f and not isinstance(f[-1], PageBreak):
+                f.append(PageBreak())
+            f += part
 
     if signature is not None:
         if f and not isinstance(f[-1], PageBreak):
@@ -949,18 +1051,22 @@ def build_audit_report(db: Session, ctx, settings, fy: FiscalYear, account_id: i
     fd, path = tempfile.mkstemp(prefix="fmpoc-audit-", suffix=".pdf")
     os.close(fd)
     try:
-        pages = _stamp_and_write(buf.getvalue(), doc, path, title)
+        pages = _stamp_and_write(buf.getvalue(), doc, path, title, toc=toc)
     except Exception:
         os.unlink(path)
         raise
     fname = f"{fy.display_name}-{'fiscal-year-close' if close_layout else 'end-of-year-audit'}-report.pdf"
-    summary = {"transactions": len(txns), "pages": pages, **({"fundraisers": len(frs)} if fundraisers else {})}
+    summary = {"transactions": len(txns), "pages": pages, "fundraisers": len(frs), "invoices": n_inv, "donations": n_don,
+               "module_sections": modules, "toc_pages": getattr(doc, "toc_pages", 0)}
     acct_sections = [x for x in doc.sections if "account_id" in x]
     if acct_sections:
         summary["account_sections"] = [{"bank_account_id": x["account_id"], "first_page": x["start"][0],
                                         "last_page": x["end"][0]} for x in acct_sections]
     if fr_section is not None:  # 1.7.1 (#59)
         summary["fundraiser_section"] = {"first_page": fr_section["start"][0], "last_page": fr_section["end"][0]}
+    for key, sec in (("invoice_section", inv_section), ("donation_section", don_section)):
+        if sec is not None:
+            summary[key] = {"first_page": sec["start"][0], "last_page": sec["end"][0]}
     return path, fname, summary
 
 
@@ -983,7 +1089,8 @@ def _fundraiser_section(db: Session, ctx, settings, doc: _AuditDoc, fr: Fundrais
     t = d["totals"]
     fy_name = {y["id"]: y["display_name"] for y in d["fiscal_years"]}
     event = d["start_date"] if d["start_date"] == d["end_date"] else f"{d['start_date']} to {d['end_date']}"
-    f: list = [_Mark(doc, f"Fundraiser: {fr.name}"), PM(f"Fundraiser — {escape(fr.name)}", "h1")]
+    f: list = [_Mark(doc, f"Fundraiser: {fr.name}"), _TocEntry(doc, fr.name, level=1),
+               PM(f"Fundraiser — {escape(fr.name)}", "h1")]
     if d["cancelled"]:  # v1.6.4 CR-037
         f += [PM("<font color='#b3261e'><b>CANCELLED</b></font> — this fundraiser did not take place as planned.", "body"),
               P(f"Reason: {d['cancel_reason']} (marked {d['cancelled_at'][:10]})", "body"), Spacer(1, 4)]

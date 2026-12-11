@@ -18,6 +18,7 @@ import hashlib
 import hmac
 import secrets
 import time
+import warnings
 from urllib.parse import parse_qs, urlsplit
 
 import pyotp
@@ -97,12 +98,26 @@ def status(db: Session, settings, user: User) -> dict:
 
 
 # ------------------------------------------------------------------ verification
+class _TOTP(pyotp.TOTP):
+    """2.6.0: pyotp 2.12.0-2.12.2 refused keys under 112 bits. PennyWarden's own keys are 160 bits, but a key the user
+    brings along (#327) may be as short as OWN_KEY_MIN characters (80 bits), so codes are checked with that floor.
+    pyotp 2.12.4 accepts 80 bits again but warns (InsecureSecretWarning) for every key under 128 bits each time one is
+    loaded: the user was already told the key is short when they set it up (`short_key`), so the warning is not
+    repeated in the server log at every sign-in."""
+    min_secret_length_bits = OWN_KEY_MIN * 5
+
+    def __init__(self, *args, **kwargs):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", getattr(pyotp, "InsecureSecretWarning", UserWarning))
+            super().__init__(*args, **kwargs)
+
+
 def _check_totp(km, r: UserMfa, code: str, secret_enc: str | None = None) -> int | None:
     """Returns the accepted time step, or None. Uses the active secret unless secret_enc is given."""
     token = secret_enc or r.secret_enc
     if not token or len(code) != 6 or not code.isdigit():
         return None
-    totp = pyotp.TOTP(crypto.decrypt(km, token, AAD))
+    totp = _TOTP(crypto.decrypt(km, token, AAD))
     now_step = int(time.time()) // 30
     for step in (now_step - 1, now_step, now_step + 1):
         if hmac.compare_digest(totp.at(step * 30), code):
@@ -193,7 +208,7 @@ def parse_own_key(value: str | None) -> tuple[str, bool]:
 def _pending_payload(db: Session, user: User, secret: str, r: UserMfa) -> dict:
     ws = db.get(Workspace, user.workspace_id)
     issuer = f"{ISSUER} ({ws.name})" if ws else ISSUER
-    uri = pyotp.TOTP(secret).provisioning_uri(name=user.username, issuer_name=issuer)
+    uri = _TOTP(secret).provisioning_uri(name=user.username, issuer_name=issuer)
     qr = segno.make(uri, error="m").svg_data_uri(scale=5, border=2, dark="#000000", light="#ffffff")
     return {"secret": " ".join(secret[i:i + 4] for i in range(0, len(secret), 4)), "otpauth_uri": uri,
             "qr_svg": qr, "issuer": issuer, "account": user.username,

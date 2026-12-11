@@ -17,17 +17,17 @@ Python runtime:
   CPython (Python runtime) 3.12 - PSF-2.0
 Python packages (server):
   alembic 1.20.1 - MIT
-  annotated-doc 0.0.5 - MIT
+  annotated-doc 0.0.7 - MIT
   annotated-types 0.8.0 - MIT
-  anyio 4.15.1 - MIT
+  anyio 4.16.0 - MIT
   argon2-cffi 25.1.0 - MIT
-  argon2-cffi-bindings 26.1.0 - MIT
+  argon2-cffi-bindings 26.2.0 - MIT
   cffi 2.1.1 - MIT-0
-  charset-normalizer 3.5.2 - MIT
-  click 8.5.0 - BSD-3-Clause
+  charset-normalizer 3.5.3 - MIT
+  click 8.5.1 - BSD-3-Clause
   colorama 0.4.6 - BSD-3-Clause
   cryptography 50.0.2 - Apache-2.0 OR BSD-3-Clause
-  fastapi 0.162.7 - MIT
+  fastapi 0.165.1 - MIT
   google-re2 1.1.20251105 - BSD License
   h11 0.16.0 - MIT License
   idna 3.20 - BSD-3-Clause
@@ -36,23 +36,23 @@ Python packages (server):
   MarkupSafe 3.0.4 - BSD-3-Clause
   opentelemetry-api 1.45.2 - Apache-2.0
   pillow 13.0.0 - MIT-CMU
-  pycparser 3.11 - BSD-3-Clause
-  pydantic 2.14.3 - MIT
-  pydantic_core 2.50.4 - MIT
-  PyOTP 2.10.0 - MIT
-  pypdf 6.21.4 - BSD-3-Clause
+  pycparser 3.12 - BSD-3-Clause
+  pydantic 2.14.4 - MIT
+  pydantic_core 2.50.5 - MIT
+  PyOTP 2.12.4 - MIT
+  pypdf 7.2.0 - BSD-3-Clause
   pypdfium2 5.15.2 - BSD-3-Clause, Apache-2.0, dependency licenses
   python-docx 1.2.0 - MIT License
-  python-multipart 0.0.33 - Apache-2.0
+  python-multipart 0.0.34 - Apache-2.0
   python-pptx 1.0.2 - MIT License
-  reportlab 5.1.0 - BSD License
+  reportlab 5.1.3 - BSD License
   segno 1.6.6 - BSD License
-  SQLAlchemy 2.1.8 - MIT
+  SQLAlchemy 2.1.10 - MIT
   starlette 1.10.0 - BSD-3-Clause
-  typing-inspection 0.4.4 - MIT
+  typing-inspection 0.4.5 - MIT
   typing_extensions 4.16.0 - PSF-2.0
-  uvicorn 0.54.0 - BSD-3-Clause
-  xlsxwriter 3.3.1 - BSD-2-Clause
+  uvicorn 0.55.0 - BSD-3-Clause
+  xlsxwriter 3.3.5 - BSD-2-Clause
 JavaScript packages (web interface):
   @material/material-color-utilities 0.4.0 - Apache-2.0
   @reduxjs/toolkit 2.13.0 - MIT
@@ -70,19 +70,18 @@ JavaScript packages (web interface):
   @types/prop-types 15.7.15 - MIT
   @types/react 18.3.12 - MIT
   @types/use-sync-external-store 0.0.6 - MIT
-  clsx 2.1.1 - MIT
   csstype 3.2.3 - MIT
-  d3-array 3.2.4 - ISC
-  d3-color 3.1.0 - ISC
-  d3-ease 3.0.1 - BSD-3-Clause
-  d3-format 3.1.2 - ISC
-  d3-interpolate 3.0.1 - ISC
-  d3-path 3.1.0 - ISC
-  d3-scale 4.0.2 - ISC
-  d3-shape 3.2.0 - ISC
-  d3-time 3.1.0 - ISC
-  d3-time-format 4.1.0 - ISC
-  d3-timer 3.0.1 - ISC
+  d3-array 3.2.5 - ISC
+  d3-color 3.1.1 - ISC
+  d3-ease 3.0.2 - BSD-3-Clause
+  d3-format 3.1.3 - ISC
+  d3-interpolate 3.0.2 - ISC
+  d3-path 3.1.1 - ISC
+  d3-scale 4.0.3 - ISC
+  d3-shape 3.2.1 - ISC
+  d3-time 3.1.1 - ISC
+  d3-time-format 4.1.1 - ISC
+  d3-timer 3.0.2 - ISC
   decimal.js-light 2.5.1 - MIT
   es-toolkit 1.52.0 - MIT
   eventemitter3 5.0.4 - MIT
@@ -94,14 +93,14 @@ JavaScript packages (web interface):
   react-dom 18.3.1 - MIT
   react-is 19.3.0 - MIT
   react-redux 9.3.0 - MIT
-  recharts 3.10.1 - MIT
+  recharts 3.11.3 - MIT
   redux 5.0.1 - MIT
   redux-thunk 3.1.0 - MIT
   reselect 5.2.0 - MIT
   scheduler 0.23.2 - MIT
   tiny-invariant 1.3.3 - MIT
   use-sync-external-store 1.7.0 - MIT
-  victory-vendor 37.3.6 - MIT AND ISC
+  victory-vendor 38.1.1 - MIT AND ISC AND BSD-3-Clause
 Fonts (check printing):
   Carlito 20230309 - OFL-1.1
   Liberation Fonts (Sans, Serif, Mono) 2.1.5 - OFL-1.1
@@ -428,7 +427,7 @@ SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 
-annotated-doc 0.0.5
+annotated-doc 0.0.7
 License: MIT
 Source: https://github.com/fastapi/annotated-doc
 
@@ -486,7 +485,7 @@ SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 
-anyio 4.15.1
+anyio 4.16.0
 License: MIT
 Source: https://github.com/agronholm/anyio
 
@@ -543,7 +542,7 @@ SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 
-argon2-cffi-bindings 26.1.0
+argon2-cffi-bindings 26.2.0
 License: MIT
 Source: https://github.com/hynek/argon2-cffi-bindings
 
@@ -601,7 +600,7 @@ documentation is licensed as follows:
 
 ----------------------------------------------------------------------------------------------------
 
-charset-normalizer 3.5.2
+charset-normalizer 3.5.3
 License: MIT
 
 --- LICENSE ---
@@ -629,7 +628,7 @@ SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 
-click 8.5.0
+click 8.5.1
 License: BSD-3-Clause
 Source: https://github.com/pallets/click/
 
@@ -917,7 +916,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ----------------------------------------------------------------------------------------------------
 
-fastapi 0.162.7
+fastapi 0.165.1
 License: MIT
 Source: https://github.com/fastapi/fastapi
 
@@ -3072,7 +3071,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ----------------------------------------------------------------------------------------------------
 
-pycparser 3.11
+pycparser 3.12
 License: BSD-3-Clause
 Source: https://github.com/eliben/pycparser
 
@@ -3107,7 +3106,7 @@ OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ----------------------------------------------------------------------------------------------------
 
-pydantic 2.14.3
+pydantic 2.14.4
 License: MIT
 Source: https://github.com/pydantic/pydantic
 
@@ -3136,7 +3135,7 @@ SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 
-pydantic_core 2.50.4
+pydantic_core 2.50.5
 License: MIT
 Source: https://github.com/pydantic
 
@@ -3165,12 +3164,12 @@ SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 
-PyOTP 2.10.0
+PyOTP 2.12.4
 License: MIT
 Source: https://github.com/pyauth/pyotp
 
 --- LICENSE ---
-Copyright (C) 2011-2021 Mark Percival <m@mdp.im>,
+Copyright (C) 2011-2026 Mark Percival <m@mdp.im>,
 Nathan Reynolds <email@nreynolds.co.uk>, Andrey Kislyuk <kislyuk@gmail.com>,
 and PyOTP contributors
 
@@ -3194,7 +3193,7 @@ THE SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 
-pypdf 6.21.4
+pypdf 7.2.0
 License: BSD-3-Clause
 Source: https://github.com/py-pdf/pypdf
 
@@ -6932,7 +6931,7 @@ THE SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 
-python-multipart 0.0.33
+python-multipart 0.0.34
 License: Apache-2.0
 Source: https://github.com/Kludex/python-multipart
 
@@ -7169,7 +7168,7 @@ THE SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 
-reportlab 5.1.0
+reportlab 5.1.3
 License: BSD License
 Source: https://www.reportlab.com/
 
@@ -7366,7 +7365,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ----------------------------------------------------------------------------------------------------
 
-SQLAlchemy 2.1.8
+SQLAlchemy 2.1.10
 License: MIT
 Source: https://www.sqlalchemy.org
 
@@ -7460,7 +7459,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ----------------------------------------------------------------------------------------------------
 
-typing-inspection 0.4.4
+typing-inspection 0.4.5
 License: MIT
 Source: https://github.com/pydantic/typing-inspection
 
@@ -7776,7 +7775,7 @@ PERFORMANCE OF THIS SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 
-uvicorn 0.54.0
+uvicorn 0.55.0
 License: BSD-3-Clause
 Source: https://uvicorn.dev/
 
@@ -7811,7 +7810,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ----------------------------------------------------------------------------------------------------
 
-xlsxwriter 3.3.1
+xlsxwriter 3.3.5
 License: BSD-2-Clause
 Source: https://github.com/jmcnamara/XlsxWriter
 
@@ -8481,23 +8480,6 @@ MIT License
 
 ----------------------------------------------------------------------------------------------------
 
-clsx 2.1.1
-License: MIT
-Source: lukeed/clsx
-
---- license ---
-MIT License
-
-Copyright (c) Luke Edwards <luke.edwards05@gmail.com> (lukeed.com)
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-
-----------------------------------------------------------------------------------------------------
-
 csstype 3.2.3
 License: MIT
 Source: https://github.com/frenic/csstype
@@ -8525,12 +8507,12 @@ SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 
-d3-array 3.2.4
+d3-array 3.2.5
 License: ISC
 Source: https://d3js.org/d3-array/
 
 --- LICENSE ---
-Copyright 2010-2023 Mike Bostock
+Copyright 2010-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
 with or without fee is hereby granted, provided that the above copyright notice
@@ -8546,12 +8528,12 @@ THIS SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 
-d3-color 3.1.0
+d3-color 3.1.1
 License: ISC
 Source: https://d3js.org/d3-color/
 
 --- LICENSE ---
-Copyright 2010-2022 Mike Bostock
+Copyright 2010-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
 with or without fee is hereby granted, provided that the above copyright notice
@@ -8567,12 +8549,12 @@ THIS SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 
-d3-ease 3.0.1
+d3-ease 3.0.2
 License: BSD-3-Clause
 Source: https://d3js.org/d3-ease/
 
 --- LICENSE ---
-Copyright 2010-2021 Mike Bostock
+Copyright 2010-2026 Mike Bostock
 Copyright 2001 Robert Penner
 All rights reserved.
 
@@ -8603,7 +8585,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ----------------------------------------------------------------------------------------------------
 
-d3-format 3.1.2
+d3-format 3.1.3
 License: ISC
 Source: https://d3js.org/d3-format/
 
@@ -8624,12 +8606,12 @@ THIS SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 
-d3-interpolate 3.0.1
+d3-interpolate 3.0.2
 License: ISC
 Source: https://d3js.org/d3-interpolate/
 
 --- LICENSE ---
-Copyright 2010-2021 Mike Bostock
+Copyright 2010-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
 with or without fee is hereby granted, provided that the above copyright notice
@@ -8645,12 +8627,12 @@ THIS SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 
-d3-path 3.1.0
+d3-path 3.1.1
 License: ISC
 Source: https://d3js.org/d3-path/
 
 --- LICENSE ---
-Copyright 2015-2022 Mike Bostock
+Copyright 2015-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
 with or without fee is hereby granted, provided that the above copyright notice
@@ -8666,12 +8648,12 @@ THIS SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 
-d3-scale 4.0.2
+d3-scale 4.0.3
 License: ISC
 Source: https://d3js.org/d3-scale/
 
 --- LICENSE ---
-Copyright 2010-2021 Mike Bostock
+Copyright 2010-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
 with or without fee is hereby granted, provided that the above copyright notice
@@ -8687,12 +8669,12 @@ THIS SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 
-d3-shape 3.2.0
+d3-shape 3.2.1
 License: ISC
 Source: https://d3js.org/d3-shape/
 
 --- LICENSE ---
-Copyright 2010-2022 Mike Bostock
+Copyright 2010-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
 with or without fee is hereby granted, provided that the above copyright notice
@@ -8708,12 +8690,12 @@ THIS SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 
-d3-time 3.1.0
+d3-time 3.1.1
 License: ISC
 Source: https://d3js.org/d3-time/
 
 --- LICENSE ---
-Copyright 2010-2022 Mike Bostock
+Copyright 2010-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
 with or without fee is hereby granted, provided that the above copyright notice
@@ -8729,12 +8711,12 @@ THIS SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 
-d3-time-format 4.1.0
+d3-time-format 4.1.1
 License: ISC
 Source: https://d3js.org/d3-time-format/
 
 --- LICENSE ---
-Copyright 2010-2021 Mike Bostock
+Copyright 2010-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
 with or without fee is hereby granted, provided that the above copyright notice
@@ -8750,12 +8732,12 @@ THIS SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 
-d3-timer 3.0.1
+d3-timer 3.0.2
 License: ISC
 Source: https://d3js.org/d3-timer/
 
 --- LICENSE ---
-Copyright 2010-2021 Mike Bostock
+Copyright 2010-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
 with or without fee is hereby granted, provided that the above copyright notice
@@ -9124,7 +9106,7 @@ SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 
-recharts 3.10.1
+recharts 3.11.3
 License: MIT
 Source: https://github.com/recharts/recharts
 
@@ -9327,11 +9309,161 @@ SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 
-victory-vendor 37.3.6
-License: MIT AND ISC
+victory-vendor 38.1.1
+License: MIT AND ISC AND BSD-3-Clause
 Source: https://commerce.nearform.com/open-source/victory
 
-(no license file in the distribution; see the license named above)
+--- LICENSE.txt ---
+The MIT License (MIT)
+
+Copyright (c) 2015-2026 Nearform.
+
+Copyright (c) 2016-2020 Alexey Svetliakov <https://github.com/asvetliakov>,
+snerks <https://github.com/snerks>, Krzysztof Cebula <https://github.com
+Havret>, Vitaliy Polyanskiy <https://github.com/alreadyExisted>, James Lismore
+<https://github.com/jlismore>, Stack Builders <https://github.com
+stackbuilders>, Esteban Ibarra <https://github.com/ibarrae>, Dominic Lee
+<https://github.com/dominictwlee>, Dave Vedder <https://github.com
+veddermatic>, Alec Flett <https://github.com/alecf> and potentially other
+DefinitelyTyped contributors.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+================================================================================
+Third-party software
+================================================================================
+
+`victory-vendor` bundles transpiled copies of the following libraries in
+`lib-vendor/` (used by the CommonJS build). Their licenses are reproduced
+below. The original license file for each library is also available at
+`lib-vendor/<library>/LICENSE`.
+
+--------------------------------------------------------------------------------
+d3-array (ISC), d3-color (ISC), d3-format (ISC), d3-interpolate (ISC),
+d3-path (ISC), d3-scale (ISC), d3-shape (ISC), d3-time (ISC),
+d3-time-format (ISC), d3-timer (ISC), internmap (ISC)
+--------------------------------------------------------------------------------
+
+Copyright 2010-2022 Mike Bostock
+Copyright 2010-2021 Mike Bostock
+Copyright 2015-2021 Mike Bostock
+Copyright 2021 Mike Bostock
+
+Permission to use, copy, modify, and/or distribute this software for any purpose
+with or without fee is hereby granted, provided that the above copyright notice
+and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
+OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+THIS SOFTWARE.
+
+--------------------------------------------------------------------------------
+d3-ease (BSD-3-Clause)
+--------------------------------------------------------------------------------
+
+Copyright 2010-2021 Mike Bostock
+Copyright 2001 Robert Penner
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+* Neither the name of the author nor the names of contributors may be used to
+  endorse or promote products derived from this software without specific prior
+  written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+--------------------------------------------------------------------------------
+d3-voronoi (BSD-3-Clause)
+--------------------------------------------------------------------------------
+
+Copyright 2010-2016 Mike Bostock
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+* Neither the name of the author nor the names of contributors may be used to
+  endorse or promote products derived from this software without specific prior
+  written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Copyright (C) 2010-2013 Raymond Hill
+https://github.com/gorhill/Javascript-Voronoi
+
+Licensed under The MIT License
+http://en.wikipedia.org/wiki/MIT_License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 
