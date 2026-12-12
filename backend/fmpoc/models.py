@@ -511,6 +511,8 @@ class Attachment(Base):
     donation_statement_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     # 2.4.0 (#253): a sent invoice's PDF (every revision's stays)
     invoice_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    # 2.7.0 (#628): documentation added when resolving a reminder (never in reports; served through the reminder)
+    reminder_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     removed_at: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
     removed_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("app_user.id"), nullable=True)
@@ -993,6 +995,8 @@ class Reminder(Base):
     # 2.5.0 (#594): what resolved it - TRANSACTION | EVENT (no FK, like link_id); set when resolving or later
     resolution_link_type: Mapped[str | None] = mapped_column(String(16), nullable=True)
     resolution_link_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # 2.7.0 (#625): the Links list - [{"label", "url"}], http/https only (checked in services/reminders)
+    web_links: Mapped[list | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
     updated_by_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)

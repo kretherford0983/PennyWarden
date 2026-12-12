@@ -875,3 +875,10 @@ ol.column-order label { margin: 0; }
 .help-results li { margin: 0 0 10px; }
 .help-img { display: block; max-width: 100%; height: auto; border: 1px solid var(--border); border-radius: 6px; margin: 10px 0; }
 .help-prevnext { display: flex; justify-content: space-between; gap: 12px; margin-top: 28px; padding-top: 12px; border-top: 1px solid var(--border); }
+/* 2.7.0 (#625): a reminder's Links list and its editor */
+.reminder-web-links { margin: 2px 0; }
+.web-links-editor .row.fields { align-items: flex-end; }
+.web-links-editor .row.fields > button { margin-bottom: 8px; }
+/* 2.7.0 (#628): a resolved reminder's attachments */
+.reminder-attachments { margin: 2px 0; }
+button.link-button { background: none; border: 0; padding: 0 4px; min-height: 0; height: auto; color: var(--muted, inherit); cursor: pointer; }
