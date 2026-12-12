@@ -109,6 +109,7 @@ def snapshot(r: Reminder) -> dict:
             "due_date": r.due_date.isoformat(), "notify_days_before": r.notify_days_before, "link_type": r.link_type,
             "link_id": r.link_id, "resolved": r.resolved_at is not None, "resolution_note": r.resolution_note,
             "resolution_link_type": r.resolution_link_type, "resolution_link_id": r.resolution_link_id,   # 2.5.0 (#594)
+            "web_links": list(r.web_links or []),                                                            # 2.7.0 (#625)
             "repeat_every": r.repeat_every, "repeat_unit": r.repeat_unit,
             "repeat_until": r.repeat_until.isoformat() if r.repeat_until else None,
             "tasks": [tasks_svc.task_snapshot(t) for t in r.tasks]}
@@ -146,6 +147,7 @@ def out(db: Session, ctx, r: Reminder, users: dict[int, str] | None = None) -> d
             "repeat_label": repeat_label(r), "next_due": nxt.isoformat() if nxt else None,
             "overdue_days": max(0, (day - r.due_date).days) if state == "DUE" else 0,
             "owner": name(r.owner_user_id), "link": _link(db, ctx, r.link_type, r.link_id),
+            "link_notice": follow_link(db, r)[2],                       # 2.7.0 (#626)
             "resolution_link": resolution_link(db, ctx, r.resolution_link_type, r.resolution_link_id),   # 2.5.0 (#594)
             "can_edit_resolution_link": r.resolved_at is not None and _can_resolve(ctx, r),
             "resolved_at": r.resolved_at.isoformat() + "Z" if r.resolved_at else None,
@@ -159,7 +161,10 @@ def out(db: Session, ctx, r: Reminder, users: dict[int, str] | None = None) -> d
             "steps_done": sum(1 for t in tasks_svc.steps(r) if t.done_at is not None),
             "can_tick": state == "DUE" and _can_resolve(ctx, r),
             "can_untick": state in ("DUE", "RESOLVED") and _can_resolve(ctx, r),
-            "can_edit_tasks": state != "RESOLVED" and _can_edit(ctx, r)}
+            "can_edit_tasks": state != "RESOLVED" and _can_edit(ctx, r),
+            # 2.7.0 (#627): Details, the link and web links stay editable while Due and after resolving
+            "can_edit_details": state != "UPCOMING" and _can_edit(ctx, r),
+            "next_occurrence": _next_brief(db, r) if state == "RESOLVED" and _can_edit(ctx, r) else None}
 
 
 def _visible(db: Session, ctx) -> list[Reminder]:
@@ -190,6 +195,30 @@ def get(db: Session, ctx, rid: int) -> Reminder:
     return r
 
 
+# ------------------------------------------------------------------ 2.7.0 (#625) web links
+WEB_SCHEMES = ("http", "https")
+
+
+def clean_web_links(items) -> list[dict]:
+    """BR-REM-LINK-002: label (1-80) + an http/https URL with a host (up to 2,000 characters), at most 10. Anything
+    else (javascript:, data:, file:, mailto:...) is refused, so a stored link can never run script."""
+    from urllib.parse import urlsplit
+    out_ = []
+    for i, it in enumerate(items):
+        label, url = it.label.strip(), it.url.strip()
+        try:
+            u = urlsplit(url)
+            ok = u.scheme.lower() in WEB_SCHEMES and bool(u.hostname) and not any(c.isspace() for c in url)
+        except ValueError:
+            ok = False
+        if not ok:
+            raise validation(f"Link {i + 1}: enter a web address starting with https:// or http://.", "web_links")
+        if not label:
+            raise validation(f"Link {i + 1}: enter a label.", "web_links")
+        out_.append({"label": label, "url": url})
+    return out_
+
+
 def _apply(db: Session, ctx, r: Reminder, body) -> None:
     if (body.link_type is None) != (body.link_id is None):
         raise validation("Choose both what the reminder links to and the item, or neither.", "link_id")
@@ -214,6 +243,8 @@ def _apply(db: Session, ctx, r: Reminder, body) -> None:
     elif not same_schedule:
         r.repeat_anchor, r.repeat_index = body.due_date, 0
     r.link_type, r.link_id = body.link_type, body.link_id
+    if body.web_links is not None:                       # 2.7.0 (#625)
+        r.web_links = clean_web_links(body.web_links) or None
     # 2.4.0 (#551): the objective follows the title; steps / objective omitted = left as they are
     if body.tasks is not None or body.objective is not None:
         tasks_svc.set_tasks(db, r, ctx, body.tasks if body.tasks is not None else _steps_in(r), body.objective)
@@ -251,10 +282,123 @@ def update(db: Session, ctx, r: Reminder, body) -> Reminder:
     return r
 
 
+def _next_brief(db: Session, r: Reminder) -> dict | None:
+    n = _next_of(db, r) if r.repeat_unit else None
+    return {"id": n.id, "due_date": n.due_date.isoformat()} if n is not None else None
+
+
+def update_details(db: Session, ctx, r: Reminder, body) -> Reminder:
+    """BR-REM-EDIT-001 (#627): Details, the item link and the web links can be changed at any time by whoever may edit
+    the reminder - Upcoming, Due or resolved. The required fields (title, dates, show-days-before, scope, repeat) and
+    delete stay locked once it's shown (CR-036). A change after the next occurrence exists isn't copied to it (the
+    response's next_occurrence says which one to update by hand)."""
+    if not _can_edit(ctx, r):
+        raise forbidden()
+    if (body.link_type is None) != (body.link_id is None):
+        raise validation("Choose both what the reminder links to and the item, or neither.", "link_id")
+    if body.link_type and _link(db, ctx, body.link_type, body.link_id) is None:
+        raise validation("The linked item was not found.", "link_id")
+    before = snapshot(r)
+    r.details = (body.details or "").strip() or None
+    r.link_type, r.link_id = body.link_type, body.link_id
+    r.web_links = clean_web_links(body.web_links) or None
+    r.updated_by_user_id = ctx.user.id
+    db.flush()
+    if snapshot(r) != before:
+        state = "RESOLVED" if r.resolved_at else ("DUE" if is_due(r) else "UPCOMING")
+        audit.record(db, ctx, "REMINDER_UPDATED", "reminder", r.id, before, {**snapshot(r), "edited_while": state})
+    return r
+
+
 def delete(db: Session, ctx, r: Reminder) -> None:
     _editable(ctx, r)
     audit.record(db, ctx, "REMINDER_DELETED", "reminder", r.id, snapshot(r), None)
     db.delete(r)
+
+
+# ------------------------------------------------------------------ 2.7.0 (#626) the link follows the due date's year
+def _fy_on(db: Session, ws_id: int, day: dt.date) -> FiscalYear | None:
+    return db.scalar(select(FiscalYear).where(FiscalYear.workspace_id == ws_id, FiscalYear.start_date <= day,
+                                              FiscalYear.end_date >= day).limit(1))
+
+
+def _budget_in(db: Session, b: Budget, fy: FiscalYear) -> tuple[Budget, bool]:
+    """Follow b's continuation chain (#89) towards `fy`: (the budget reached, whether it is in `fy`). Budget 0 maps
+    to that year's Budget 0; an Other sub-budget follows its parent and takes that year's Other."""
+    from . import budgets as bsvc
+    if b.is_budget_zero:
+        z = db.scalar(select(Budget).where(Budget.fiscal_year_id == fy.id, Budget.is_budget_zero.is_(True)).limit(1))
+        return (z, True) if z is not None else (b, False)
+    parent = db.get(Budget, b.parent_budget_id) if b.is_other and b.parent_budget_id else None
+    cur, seen = (parent or b), set()
+    while cur.fiscal_year_id != fy.id and cur.id not in seen:
+        seen.add(cur.id)
+        nxt = bsvc._continued_by(db, cur.id)
+        if nxt is None or db.get(FiscalYear, nxt.fiscal_year_id).start_date > fy.start_date:
+            break
+        cur = nxt
+    if parent is not None:
+        if cur is parent:
+            return b, False
+        _, other = bsvc.children_of(db, cur)
+        return (other, cur.fiscal_year_id == fy.id) if other is not None else (b, False)
+    return cur, cur.fiscal_year_id == fy.id
+
+
+def follow_link(db: Session, r: Reminder) -> tuple[str | None, int | None, dict | None]:
+    """BR-REM-REPEAT-LINK-001/002: an open occurrence of a repeating reminder (made by resolving the one before)
+    linked to a budget or a Fiscal Year links to the version in the Fiscal Year containing its due date: the
+    budget that continues the linked one (Historic Budget Traceability, #89), followed step by step.
+    Returns (link_type, link_id, notice); the link is unchanged when nothing is to move, and the notice says why
+    (warning: that year exists but no budget in it continues the linked one; info: that year isn't created yet)."""
+    keep = (r.link_type, r.link_id, None)
+    if r.repeat_source_id is None or r.resolved_at is not None or r.link_type not in ("BUDGET", "FISCAL_YEAR") \
+            or r.link_id is None:
+        return keep
+    fy = _fy_on(db, r.workspace_id, r.due_date)
+    if r.link_type == "FISCAL_YEAR":
+        cur = db.get(FiscalYear, r.link_id)
+        if cur is None or cur.end_date >= r.due_date:
+            return keep
+        if fy is None:
+            return (*keep[:2], {"level": "info", "text": f"No Fiscal Year covers {r.due_date.isoformat()} yet; "
+                                "the link moves to it when it's created."})
+        return "FISCAL_YEAR", fy.id, None
+    b = db.get(Budget, r.link_id)
+    if b is None or b.status == "DELETED":
+        return keep
+    bfy = db.get(FiscalYear, b.fiscal_year_id)
+    if bfy.end_date >= r.due_date:
+        return keep
+    if fy is None:
+        return (*keep[:2], {"level": "info", "text": f"No Fiscal Year covers {r.due_date.isoformat()} yet; the link "
+                            "moves to that year's budget when it's created."})
+    found, there = _budget_in(db, b, fy)
+    if there:
+        return "BUDGET", found.id, None
+    ffy = db.get(FiscalYear, found.fiscal_year_id)
+    parent = db.get(Budget, found.parent_budget_id) if found.parent_budget_id else None
+    return "BUDGET", found.id, {"level": "warning", "text": (
+        f"No {fy.display_name} budget continues {budget_label(found, parent)} ({ffy.display_name}). Link one in "
+        "Budgets (Historic Budget Traceability) or change this reminder's link.")}
+
+
+def relink_open(db: Session, ctx) -> int:
+    """Move the stored link of every open repeating occurrence that should follow into a later year (#626), each
+    change audited as REMINDER_UPDATED. Called after a Fiscal Year is created or copied and after a budget's
+    continuation link is set. Returns how many moved."""
+    q = select(Reminder).where(Reminder.workspace_id == ctx.workspace_id, Reminder.resolved_at.is_(None),
+                               Reminder.repeat_source_id.is_not(None), Reminder.link_type.in_(("BUDGET", "FISCAL_YEAR")))
+    moved = 0
+    for r in db.scalars(q).all():
+        lt, lid, _ = follow_link(db, r)
+        if (lt, lid) != (r.link_type, r.link_id):
+            before = snapshot(r)
+            r.link_type, r.link_id = lt, lid
+            db.flush()
+            audit.record(db, ctx, "REMINDER_UPDATED", "reminder", r.id, before, {**snapshot(r), "link_followed": True})
+            moved += 1
+    return moved
 
 
 def _next_of(db: Session, r: Reminder) -> Reminder | None:
@@ -270,8 +414,12 @@ def _create_next(db: Session, ctx, r: Reminder) -> Reminder | None:
                  link_id=r.link_id, repeat_every=r.repeat_every, repeat_unit=r.repeat_unit,
                  repeat_until=r.repeat_until, repeat_anchor=r.repeat_anchor or r.due_date,
                  repeat_index=(r.repeat_index or 0) + 1, repeat_source_id=r.id, updated_by_user_id=ctx.user.id,
+                 web_links=list(r.web_links) if r.web_links else None,   # 2.7.0 (#625): copied unchanged
                  tasks=tasks_svc.copy_unticked(r))       # 2.4.0 (#551): the same checklist, nothing ticked
     db.add(n)
+    db.flush()
+    lt, lid, _ = follow_link(db, n)                 # 2.7.0 (#626): the link follows into the due date's year
+    n.link_type, n.link_id = lt, lid
     db.flush()
     audit.record(db, ctx, "REMINDER_CREATED", "reminder", n.id, None, {**snapshot(n), "repeat_of": r.id})
     return n

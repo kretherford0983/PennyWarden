@@ -2722,6 +2722,89 @@ test("1.6.7: a recurring organization reminder creates its next occurrence when 
   await logout(page);
 });
 
+// ---------------------------------------------------------------- 2.7.0 (#625): web links in reminders
+test("#625: web links - typed addresses and the Links list open in a new tab; other schemes stay text", async ({ page }) => {
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  await login(page, "bm1");
+  await page.getByRole("link", { name: /Notifications/ }).click();
+  await page.getByRole("button", { name: "New reminder" }).click();
+  const dlg = page.getByRole("dialog", { name: "New reminder" });
+  await dlg.getByLabel("Reminder", { exact: true }).fill("File the annual report");
+  await dlg.getByLabel("Details (optional)").fill("Instructions: https://help.example.org/annual). Not this: javascript:alert(1)");
+  await dlg.getByLabel("Due date").fill(today);
+  await dlg.getByRole("button", { name: "Add link" }).click();
+  await dlg.getByLabel("Label 1").fill("State filing portal");
+  await dlg.getByLabel("Web address 1").fill("https://filing.example.gov/annual");
+  await dlg.getByRole("button", { name: "Save" }).click();
+  const item = page.getByTestId("reminder").filter({ hasText: "File the annual report" });
+  const typed = item.getByRole("link", { name: "https://help.example.org/annual" });
+  await expect(typed).toHaveAttribute("href", "https://help.example.org/annual");   // ")." left out of the link
+  await expect(typed).toHaveAttribute("target", "_blank");
+  await expect(typed).toHaveAttribute("rel", "noopener noreferrer");
+  await expect(item).toContainText("javascript:alert(1)");
+  await expect(item.locator('a[href^="javascript"]')).toHaveCount(0);
+  const listed = item.getByTestId("reminder-web-links").getByRole("link", { name: "State filing portal" });
+  await expect(listed).toHaveAttribute("href", "https://filing.example.gov/annual");
+  await expect(listed).toHaveAttribute("rel", "noopener noreferrer");
+  // a due reminder can't be deleted (CR-036): resolve it so later tests start with nothing due
+  await rowAction(page, "File the annual report", "Resolve…");
+  await page.getByRole("dialog", { name: "Resolve reminder" }).getByRole("button", { name: "Mark as resolved" }).click();
+  await expect(item).toHaveCount(0);
+  await logout(page);
+});
+
+// ---------------------------------------------------------------- 2.7.0 (#627): details and links while Due / resolved
+test("#627: a due reminder's details and links from the dashboard ⋯ menu; steps there too; resolved shows not-copied", async ({ page }) => {
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  await login(page, "bm1");
+  await page.getByRole("link", { name: /Notifications/ }).click();
+  await page.getByRole("button", { name: "New reminder" }).click();
+  let dlg = page.getByRole("dialog", { name: "New reminder" });
+  await dlg.getByRole("combobox").first().selectOption("ORGANIZATION");
+  await dlg.getByLabel("Reminder", { exact: true }).fill("Renew the insurance");
+  await dlg.getByLabel("Due date").fill(today);
+  await dlg.getByRole("combobox", { name: "Repeat", exact: true }).selectOption("yes");
+  await dlg.getByRole("combobox", { name: "Period" }).selectOption("YEAR");
+  await dlg.getByRole("button", { name: "Save" }).click();
+  // the dashboard's ⋯ menu offers the same actions as All reminders (Kyle, 2026-12-11)
+  await page.getByRole("link", { name: "Dashboard" }).click();
+  const card = page.locator("section").filter({ has: page.getByRole("heading", { name: /^Notifications/ }) });
+  const item = card.getByTestId("reminder").filter({ hasText: "Renew the insurance" });
+  await expect(item.getByRole("button", { name: "Edit Renew the insurance" })).toHaveCount(0);   // shown: no full edit
+  await rowAction(card, "Renew the insurance", "Edit details and links…");
+  dlg = page.getByRole("dialog", { name: "Edit details and links" });
+  await expect(dlg).toContainText("can't be changed");
+  await dlg.getByLabel("Details (optional)").fill("Agent: Pat, https://agency.example.com");
+  await dlg.getByRole("button", { name: "Add link" }).click();
+  await dlg.getByLabel("Label 1").fill("Policy portal");
+  await dlg.getByLabel("Web address 1").fill("https://insurer.example.com/policy");
+  await dlg.getByRole("button", { name: "Save" }).click();
+  await expect(item).toContainText("Agent: Pat");
+  await expect(item.getByRole("link", { name: "Policy portal" })).toHaveAttribute("href", "https://insurer.example.com/policy");
+  await rowAction(card, "Renew the insurance", "Add steps…");
+  await expect(page.getByRole("dialog", { name: "Tasks — Renew the insurance" })).toBeVisible();
+  await page.getByRole("dialog", { name: "Tasks — Renew the insurance" }).getByRole("button", { name: "Cancel" }).click();
+  // resolved: still editable, with the warning that the next occurrence isn't changed
+  await rowAction(card, "Renew the insurance", "Resolve…");
+  await page.getByRole("dialog", { name: "Resolve reminder" }).getByRole("button", { name: "Mark as resolved" }).click();
+  await page.getByRole("link", { name: /Notifications/ }).click();
+  await page.getByRole("tab", { name: "Resolved" }).click();
+  await rowAction(page, "Renew the insurance", "Edit details and links…");
+  dlg = page.getByRole("dialog", { name: "Edit details and links" });
+  await expect(dlg.getByTestId("details-not-copied")).toContainText("isn't copied");
+  await dlg.getByRole("button", { name: "Cancel" }).click();
+  // the next occurrence (copied when resolved) carries what was added while due
+  await page.getByRole("tab", { name: "Upcoming" }).click();
+  const nxt = page.getByTestId("reminder").filter({ hasText: "Renew the insurance" });
+  await expect(nxt).toContainText("Agent: Pat");
+  page.once("dialog", (d) => d.accept());
+  await rowAction(page, "Renew the insurance", "Delete");
+  await expect(nxt).toHaveCount(0);
+  await logout(page);
+});
+
 // ---------------------------------------------------------------- 2.4.0 (#551): reminder tasks
 test("#551: reminder tasks - steps ticked one at a time, contacts by position, app functions, the objective completes it", async ({ page }) => {
   const now = new Date();

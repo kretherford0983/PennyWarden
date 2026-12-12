@@ -161,6 +161,57 @@ by `tests/test_v260_roles_guide.py`, which also requires a subsection per role i
 domain-mixing message quoted word for word. Linked from who-does-what, manage-users and the user dialog
 (`Users.tsx`, `/help/users/roles-and-responsibilities`).
 
+**2.7.0 — a repeating reminder's link follows the years (#626, decided with Kyle 2026-12-07).** No migration.
+`reminders.follow_link(db, r)` returns the link an open occurrence (`repeat_source_id` set, not resolved) should
+hold, plus a notice; `relink_open(db, ctx)` stores the changes, each audited REMINDER_UPDATED with
+`"link_followed": true` in *after*. Called from `_create_next` (the new occurrence is created with the moved link),
+`fiscal_years.create` (after any copy) and `budgets._set_links` when a *Continues* link is set. Rules:
+- **BR-REM-REPEAT-LINK-001** an occurrence linked to a budget links to the budget in the Fiscal Year containing its
+  due date, following #89 continuation (`budgets._continued_by`) step by step, so renumbered or renamed budgets and
+  skipped years are followed; Budget 0 maps to that year's Budget 0; an *Other* sub-budget follows its parent and
+  takes that year's Other. A Fiscal Year link moves to the Fiscal Year containing the due date.
+- **BR-REM-REPEAT-LINK-002** when that year exists but nothing in it continues the budget, the occurrence keeps the
+  last budget reached and `link_notice` is a *warning* ("No FY2028 budget continues ... Link one in Budgets ..."); when
+  no Fiscal Year covers the due date yet, an *info* notice; the link moves when the year or the link is created.
+- The first reminder of a series, the one resolved, one-time reminders and resolution links (#594) are unchanged.
+  A continuation can't split (a budget is continued by at most one, `ALREADY_CONTINUED`), so nothing is guessed.
+- ACs **AC-REM-REPEAT-LINK-001..005** in `tests/test_v270_reminder_budget_link.py` (copied year; year created later;
+  warning then a renamed continuing budget; Fiscal Year link and a two-year step; one-time and first unchanged).
+  `ReminderItem` shows the notice (warning text, or muted info), also on the dashboard.
+
+**2.7.0 — web links in reminders (#625, decided with Kyle 2026-12-07).** Migration `0092_reminder_web_links`:
+`reminder.web_links` (JSON list of `{label, url}`), separate from the item link (`link_type`/`link_id`, which #626
+moves). `ReminderIn.web_links` (None = leave as is, `[]` clears), checked by `reminders.clean_web_links`; in the
+snapshot (audited before/after) and copied unchanged by `_create_next`. Rules:
+- **BR-REM-LINK-001** web addresses typed in a reminder's details, a step's title or the resolution note are shown as
+  links: `frontend/src/linkify.tsx` builds link elements from the text (no HTML inserted), only `http(s)://`, trailing
+  punctuation and unbalanced closing brackets left out.
+- **BR-REM-LINK-002** the Links list: a label (1-80) and an `http`/`https` URL with a host and no spaces (up to 2,000),
+  at most 10; anything else (`javascript:`, `data:`, `file:`, `mailto:`, relative) is refused with 422. Every link opens
+  in a new tab with `rel="noopener noreferrer"`; the address shows on hover.
+- Security: the scheme allow-list on the server and the element-built links keep a stored link from running script
+  (04-security, output encoding); visibility is the reminder's (personal links stay private).
+- ACs **AC-REM-LINK-001..005** in `tests/test_v270_reminder_web_links.py` (saved beside the item link, edit/clear,
+  audited; schemes refused; limits; copied to the next occurrence; personal stays private). E2E *#625* (typed link with
+  punctuation left out, `javascript:` stays text, the Links list, target and rel).
+
+**2.7.0 — editing a shown or resolved reminder's details and links (#627, decided with Kyle 2026-12-07/11).**
+`PUT /api/reminders/{id}/details` (`ReminderDetailsIn`: details, link_type/link_id, web_links - a full replace of those
+three) by whoever may edit the reminder (`_can_edit`: owner / `reminder.org_manage`) in any state; audited
+REMINDER_UPDATED with `edited_while` (UPCOMING / DUE / RESOLVED). `out()` adds `can_edit_details` (Due or resolved;
+Upcoming uses the full edit) and, on a resolved reminder whose next occurrence exists, `next_occurrence` {id,
+due_date}. Rules:
+- **BR-REM-EDIT-001** changes CR-036's "edit/delete only before the show date": the required fields (title, due date,
+  show-days-before, scope, repeat) and delete stay locked once shown (`REMINDER_DUE`); Details, the item link and web
+  links can be changed while Due and after resolving. Resolution fields (note, #594 link) are unchanged by this.
+- **BR-REM-EDIT-002** added while Due → copied to the next occurrence by `_create_next`; changed after resolving → not
+  copied: the dialog warns, naming the next one's due date, with a link to *Upcoming* (`/notifications?view=upcoming`).
+- **BR-REM-EDIT-003** the Dashboard's Notifications list has the same ⋯ actions as All reminders (Kyle, 2026-12-11):
+  steps (`TasksDialog`) and details (`DetailsDialog`), refreshing in place.
+- ACs **AC-REM-EDIT-001..004** in `tests/test_v270_reminder_edit_details.py` (Due edit, full edit/delete still 409,
+  checks; who may edit; resolved + next not changed; carried forward while Due). E2E *#627* (from the dashboard;
+  steps there; resolved warning; next carries it).
+
 **2.6.0 — module sections in the Audit and Close reports (#609, decided with Kyle 2026-11-26).**
 `services/report_modules.py` builds the Invoices and Donations sections; `reports.build_audit_report` adds them after
 the events (order: Events, Invoices, Donations, then the signature page). New rules (spec docs unchanged):
