@@ -993,6 +993,8 @@ class Reminder(Base):
     # 2.5.0 (#594): what resolved it - TRANSACTION | EVENT (no FK, like link_id); set when resolving or later
     resolution_link_type: Mapped[str | None] = mapped_column(String(16), nullable=True)
     resolution_link_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # 2.7.0 (#625): the Links list - [{"label", "url"}], http/https only (checked in services/reminders)
+    web_links: Mapped[list | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
     updated_by_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)

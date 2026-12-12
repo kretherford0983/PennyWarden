@@ -12,6 +12,32 @@ reminders also appear on the Dashboard.
 **Resolve** (with an optional note) clears it; a repeating one then creates the next. A resolved reminder can be
 **reopened**.
 
+**Web links** (2.7.0). Two ways to point a reminder at a web page, such as a filing portal or the bank's statements
+page:
+
+- **Type the address** in the details, a step or the resolution note. Anything starting with `https://` or `http://`
+  becomes a link (punctuation right after it, like a closing bracket or full stop, isn't part of the link).
+- **Links (optional)** in the reminder form: **Add link**, then a label (shown as the link text) and the web address.
+  Up to 10. Only `https://` and `http://` addresses are accepted.
+
+Links open in a new tab, and hovering over a label shows the full address. Web links are separate from the **Link to**
+item (a Fiscal Year, budget or account): a reminder can have both. A repeating reminder's next occurrence gets the same
+web links. Personal reminders' links are private, like the rest of the reminder.
+
+**A repeating reminder's budget or Fiscal Year link follows the years** (2.7.0). Each new occurrence links to the
+version in the Fiscal Year that contains its due date: the budget that **continues** the linked one (Budgets → Edit →
+*Continues*; copied budgets are linked for you), even if it was renumbered or renamed. Examples, for a reminder linked
+to *1000 Operations (FY2027)* that repeats every year:
+
+- FY2028 was copied from FY2027: the next occurrence links to *1000 Operations (FY2028)*.
+- FY2028 doesn't exist yet: the occurrence keeps the FY2027 budget and says *No Fiscal Year covers … yet*. When FY2028
+  is created (copied), the link moves on its own.
+- FY2028 exists but no budget in it continues *1000 Operations*: the occurrence keeps the last budget it reached and
+  shows a **warning**. Link a FY2028 budget to it (*Continues*) and the reminder follows, or change the reminder's link.
+
+Every move is in the audit log. The reminder you resolved, the first one in a series and one-time reminders keep the
+link you chose.
+
 **What resolved it** (optional): when resolving, choose the register **transaction** (search by number, entity,
 description or amount) or the **event** that resolved the reminder — the insurance payment, the grant deposit. The
 resolved reminder then shows *Resolved by:* with a link that opens it, so a reviewer gets there in one click. Whoever
