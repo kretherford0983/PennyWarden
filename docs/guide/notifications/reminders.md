@@ -60,6 +60,13 @@ can resolve the reminder can add, change or remove the link later (**Link what r
 example when the check is entered a day later); each change is in the audit log. Someone who can't open the
 transaction or event sees its name without a link. The next occurrence of a repeating reminder starts without one.
 
+**Attachments** (2.7.0, optional): keep what was done with the reminder — the filed form, a confirmation page, a
+receipt. Choose the files in the **Resolve** dialog, or add more later with **⋯ → Add attachment…** on a resolved
+reminder. PDF, JPG or PNG, up to 5 MB each. They open from the reminder (📎) for anyone who can see it; a personal
+reminder's attachments are yours alone. Whoever can resolve the reminder can add or remove them; a removed one is kept
+in the history. They're **not in any report** (reminders aren't financial records), aren't copied to the next
+occurrence of a repeating reminder, and stay when a reminder is reopened.
+
 ## Steps
 
 Every reminder is also a task: its **objective**, always the last one. A reminder can carry **steps** in front of it

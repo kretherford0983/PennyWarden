@@ -879,3 +879,6 @@ ol.column-order label { margin: 0; }
 .reminder-web-links { margin: 2px 0; }
 .web-links-editor .row.fields { align-items: flex-end; }
 .web-links-editor .row.fields > button { margin-bottom: 8px; }
+/* 2.7.0 (#628): a resolved reminder's attachments */
+.reminder-attachments { margin: 2px 0; }
+button.link-button { background: none; border: 0; padding: 0 4px; min-height: 0; height: auto; color: var(--muted, inherit); cursor: pointer; }

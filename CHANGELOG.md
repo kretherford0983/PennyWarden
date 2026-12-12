@@ -21,6 +21,9 @@ resolving, attachments when resolving, and a repeating reminder's budget link fo
   added while Due carries to the next occurrence; a change after resolving isn't copied, and the dialog says so.
 - **The Dashboard's reminders have the same ⋯ actions as All reminders**: edit details and links, add or edit steps,
   resolve (#627).
+- **Attachments when resolving a reminder** (#628): the filed form, a confirmation, a receipt (PDF, JPG or PNG, 5 MB
+  each), in the Resolve dialog or added later. Kept with the reminder only: not in any report and not copied to the
+  next occurrence.
 
 ### Dependencies
 - **Web page:** React 18.3.1 → 19.3.1, React DOM 18.3.1 → 19.3.1 (#598). `THIRD-PARTY-NOTICES.txt` is

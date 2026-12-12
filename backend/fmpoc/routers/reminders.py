@@ -2,11 +2,14 @@
 from __future__ import annotations
 
 from typing import Literal
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, File, Request, UploadFile
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from ..deps import Ctx, get_db, require
+from ..errors import AppError, forbidden
 from ..schemas import ReminderDetailsIn, ReminderIn, ReminderResolutionLinkIn, ReminderResolveIn, ReminderTasksIn, ReminderTickIn
 from ..services import reminders as svc
 
@@ -50,6 +53,54 @@ def update(rid: int, body: ReminderIn, db: Session = Depends(get_db), ctx: Ctx =
 def update_details(rid: int, body: ReminderDetailsIn, db: Session = Depends(get_db), ctx: Ctx = Depends(viewer)):
     """2.7.0 (#627): Details, the item link and the web links - also while Due and after resolving."""
     r = svc.update_details(db, ctx, svc.get(db, ctx, rid), body)
+    db.commit()
+    return svc.out(db, ctx, r)
+
+
+# 2.7.0 (#628): attachments of a resolved reminder - served only here, with the reminder's own visibility
+@router.post("/{rid}/attachments", status_code=201)
+async def add_attachment(rid: int, request: Request, file: UploadFile = File(...), attach_anyway: bool = False,
+                         db: Session = Depends(get_db), ctx: Ctx = Depends(viewer)):
+    from ..services import attachments as att_svc
+    r = svc.get(db, ctx, rid)
+    if not svc._can_resolve(ctx, r):        # authorize before reading the body into memory
+        raise forbidden()
+    data = await att_svc.read_limited(file)
+    path = None
+    try:
+        a = svc.add_attachment(db, ctx, request.app.state.settings, r, file.filename, data, attach_anyway)
+        path = getattr(a, "_new_path", None)
+        db.commit()
+    except Exception:
+        db.rollback()
+        att_svc.discard_new_file(path)
+        raise
+    return svc.out(db, ctx, r)
+
+
+@router.get("/{rid}/attachments/{aid}/content")
+def attachment_content(rid: int, aid: int, request: Request, download: bool = False, db: Session = Depends(get_db),
+                       ctx: Ctx = Depends(viewer)):
+    from ..services import attachments as att_svc
+    a = svc.reminder_attachment(db, svc.get(db, ctx, rid), aid)
+    path = att_svc.path_for(request.app.state.settings, a)
+    if not path.is_file():
+        raise AppError(404, "NOT_FOUND", "Attachment content not found.")
+    ascii_name = "".join(c if c.isalnum() or c in "._-" else "_" for c in a.original_filename)[:100]
+    headers = {
+        "Content-Disposition": f"{'attachment' if download else 'inline'}; filename=\"{ascii_name}\"; "
+                               f"filename*=UTF-8''{quote(a.original_filename)}",
+        "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store", "X-Frame-Options": "SAMEORIGIN",
+        "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; object-src 'self'; "
+                                   "plugin-types application/pdf; frame-ancestors 'self'",
+    }
+    return FileResponse(path, media_type=a.mime_type, headers=headers)
+
+
+@router.post("/{rid}/attachments/{aid}/remove")
+def remove_attachment(rid: int, aid: int, db: Session = Depends(get_db), ctx: Ctx = Depends(viewer)):
+    r = svc.get(db, ctx, rid)
+    svc.remove_attachment(db, ctx, r, svc.reminder_attachment(db, r, aid))
     db.commit()
     return svc.out(db, ctx, r)
 
