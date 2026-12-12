@@ -2992,6 +2992,8 @@ test("v1.5.0: a bookmarked page leads to the dashboard address, two-step setup/v
     await setupQuestions(page);   // 1.8.0 (#113): after two-step, the security questions
     await expect(page.getByRole("heading", { name: "Administration" })).toBeVisible();
     await page.getByRole("button", { name: "Sign out" }).click();
+    // 2.7.0: wait for the sign-out to finish; navigating at once can cancel the logout request, leaving the session open
+    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 
     // a bookmark into the app: sign-in and the two-step step happen on "/", then the dashboard opens
     await page.goto(base + "/users");
