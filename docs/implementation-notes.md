@@ -179,6 +179,22 @@ hold, plus a notice; `relink_open(db, ctx)` stores the changes, each audited REM
   warning then a renamed continuing budget; Fiscal Year link and a two-year step; one-time and first unchanged).
   `ReminderItem` shows the notice (warning text, or muted info), also on the dashboard.
 
+**2.7.0 — web links in reminders (#625, decided with Kyle 2026-12-07).** Migration `0092_reminder_web_links`:
+`reminder.web_links` (JSON list of `{label, url}`), separate from the item link (`link_type`/`link_id`, which #626
+moves). `ReminderIn.web_links` (None = leave as is, `[]` clears), checked by `reminders.clean_web_links`; in the
+snapshot (audited before/after) and copied unchanged by `_create_next`. Rules:
+- **BR-REM-LINK-001** web addresses typed in a reminder's details, a step's title or the resolution note are shown as
+  links: `frontend/src/linkify.tsx` builds link elements from the text (no HTML inserted), only `http(s)://`, trailing
+  punctuation and unbalanced closing brackets left out.
+- **BR-REM-LINK-002** the Links list: a label (1-80) and an `http`/`https` URL with a host and no spaces (up to 2,000),
+  at most 10; anything else (`javascript:`, `data:`, `file:`, `mailto:`, relative) is refused with 422. Every link opens
+  in a new tab with `rel="noopener noreferrer"`; the address shows on hover.
+- Security: the scheme allow-list on the server and the element-built links keep a stored link from running script
+  (04-security, output encoding); visibility is the reminder's (personal links stay private).
+- ACs **AC-REM-LINK-001..005** in `tests/test_v270_reminder_web_links.py` (saved beside the item link, edit/clear,
+  audited; schemes refused; limits; copied to the next occurrence; personal stays private). E2E *#625* (typed link with
+  punctuation left out, `javascript:` stays text, the Links list, target and rel).
+
 **2.6.0 — module sections in the Audit and Close reports (#609, decided with Kyle 2026-11-26).**
 `services/report_modules.py` builds the Invoices and Donations sections; `reports.build_audit_report` adds them after
 the events (order: Events, Invoices, Donations, then the signature page). New rules (spec docs unchanged):

@@ -109,6 +109,7 @@ def snapshot(r: Reminder) -> dict:
             "due_date": r.due_date.isoformat(), "notify_days_before": r.notify_days_before, "link_type": r.link_type,
             "link_id": r.link_id, "resolved": r.resolved_at is not None, "resolution_note": r.resolution_note,
             "resolution_link_type": r.resolution_link_type, "resolution_link_id": r.resolution_link_id,   # 2.5.0 (#594)
+            "web_links": list(r.web_links or []),                                                            # 2.7.0 (#625)
             "repeat_every": r.repeat_every, "repeat_unit": r.repeat_unit,
             "repeat_until": r.repeat_until.isoformat() if r.repeat_until else None,
             "tasks": [tasks_svc.task_snapshot(t) for t in r.tasks]}
@@ -191,6 +192,30 @@ def get(db: Session, ctx, rid: int) -> Reminder:
     return r
 
 
+# ------------------------------------------------------------------ 2.7.0 (#625) web links
+WEB_SCHEMES = ("http", "https")
+
+
+def clean_web_links(items) -> list[dict]:
+    """BR-REM-LINK-002: label (1-80) + an http/https URL with a host (up to 2,000 characters), at most 10. Anything
+    else (javascript:, data:, file:, mailto:...) is refused, so a stored link can never run script."""
+    from urllib.parse import urlsplit
+    out_ = []
+    for i, it in enumerate(items):
+        label, url = it.label.strip(), it.url.strip()
+        try:
+            u = urlsplit(url)
+            ok = u.scheme.lower() in WEB_SCHEMES and bool(u.hostname) and not any(c.isspace() for c in url)
+        except ValueError:
+            ok = False
+        if not ok:
+            raise validation(f"Link {i + 1}: enter a web address starting with https:// or http://.", "web_links")
+        if not label:
+            raise validation(f"Link {i + 1}: enter a label.", "web_links")
+        out_.append({"label": label, "url": url})
+    return out_
+
+
 def _apply(db: Session, ctx, r: Reminder, body) -> None:
     if (body.link_type is None) != (body.link_id is None):
         raise validation("Choose both what the reminder links to and the item, or neither.", "link_id")
@@ -215,6 +240,8 @@ def _apply(db: Session, ctx, r: Reminder, body) -> None:
     elif not same_schedule:
         r.repeat_anchor, r.repeat_index = body.due_date, 0
     r.link_type, r.link_id = body.link_type, body.link_id
+    if body.web_links is not None:                       # 2.7.0 (#625)
+        r.web_links = clean_web_links(body.web_links) or None
     # 2.4.0 (#551): the objective follows the title; steps / objective omitted = left as they are
     if body.tasks is not None or body.objective is not None:
         tasks_svc.set_tasks(db, r, ctx, body.tasks if body.tasks is not None else _steps_in(r), body.objective)
@@ -356,6 +383,7 @@ def _create_next(db: Session, ctx, r: Reminder) -> Reminder | None:
                  link_id=r.link_id, repeat_every=r.repeat_every, repeat_unit=r.repeat_unit,
                  repeat_until=r.repeat_until, repeat_anchor=r.repeat_anchor or r.due_date,
                  repeat_index=(r.repeat_index or 0) + 1, repeat_source_id=r.id, updated_by_user_id=ctx.user.id,
+                 web_links=list(r.web_links) if r.web_links else None,   # 2.7.0 (#625): copied unchanged
                  tasks=tasks_svc.copy_unticked(r))       # 2.4.0 (#551): the same checklist, nothing ticked
     db.add(n)
     db.flush()
