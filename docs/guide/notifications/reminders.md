@@ -38,6 +38,21 @@ to *1000 Operations (FY2027)* that repeats every year:
 Every move is in the audit log. The reminder you resolved, the first one in a series and one-time reminders keep the
 link you chose.
 
+**Changing a reminder that's shown** (2.7.0). Before a reminder is shown, **Edit** changes everything. Once it's shown
+(Due) or resolved, its title, due date, show-days-before and repeat stay as they are (resolve it instead, or change
+the next one under *Upcoming*), but its **details, its link and its web links** can still be changed: **⋯ → Edit
+details and links…**. Use it to note what was missing when you found it — a contact, an instruction, a link. On a
+repeating reminder:
+
+- while it's **Due**, what you add is copied to the next occurrence when it's resolved, so it's fixed for every later
+  one;
+- once it's **resolved**, the next occurrence already exists and **isn't changed**. The dialog says so; update that one
+  under *Upcoming* if it needs the same change.
+
+Who can: the owner of a personal reminder, and Budget Managers for organization reminders. Each change is in the audit
+log. The **Dashboard**'s Notifications list has the same **⋯** actions as this page: *Edit details and links…*,
+*Add steps… / Edit steps…* and *Resolve…*.
+
 **What resolved it** (optional): when resolving, choose the register **transaction** (search by number, entity,
 description or amount) or the **event** that resolved the reminder — the insurance payment, the grant deposit. The
 resolved reminder then shows *Resolved by:* with a link that opens it, so a reviewer gets there in one click. Whoever

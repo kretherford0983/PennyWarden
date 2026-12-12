@@ -161,7 +161,10 @@ def out(db: Session, ctx, r: Reminder, users: dict[int, str] | None = None) -> d
             "steps_done": sum(1 for t in tasks_svc.steps(r) if t.done_at is not None),
             "can_tick": state == "DUE" and _can_resolve(ctx, r),
             "can_untick": state in ("DUE", "RESOLVED") and _can_resolve(ctx, r),
-            "can_edit_tasks": state != "RESOLVED" and _can_edit(ctx, r)}
+            "can_edit_tasks": state != "RESOLVED" and _can_edit(ctx, r),
+            # 2.7.0 (#627): Details, the link and web links stay editable while Due and after resolving
+            "can_edit_details": state != "UPCOMING" and _can_edit(ctx, r),
+            "next_occurrence": _next_brief(db, r) if state == "RESOLVED" and _can_edit(ctx, r) else None}
 
 
 def _visible(db: Session, ctx) -> list[Reminder]:
@@ -276,6 +279,34 @@ def update(db: Session, ctx, r: Reminder, body) -> Reminder:
     db.flush()
     if snapshot(r) != before:
         audit.record(db, ctx, "REMINDER_UPDATED", "reminder", r.id, before, snapshot(r))
+    return r
+
+
+def _next_brief(db: Session, r: Reminder) -> dict | None:
+    n = _next_of(db, r) if r.repeat_unit else None
+    return {"id": n.id, "due_date": n.due_date.isoformat()} if n is not None else None
+
+
+def update_details(db: Session, ctx, r: Reminder, body) -> Reminder:
+    """BR-REM-EDIT-001 (#627): Details, the item link and the web links can be changed at any time by whoever may edit
+    the reminder - Upcoming, Due or resolved. The required fields (title, dates, show-days-before, scope, repeat) and
+    delete stay locked once it's shown (CR-036). A change after the next occurrence exists isn't copied to it (the
+    response's next_occurrence says which one to update by hand)."""
+    if not _can_edit(ctx, r):
+        raise forbidden()
+    if (body.link_type is None) != (body.link_id is None):
+        raise validation("Choose both what the reminder links to and the item, or neither.", "link_id")
+    if body.link_type and _link(db, ctx, body.link_type, body.link_id) is None:
+        raise validation("The linked item was not found.", "link_id")
+    before = snapshot(r)
+    r.details = (body.details or "").strip() or None
+    r.link_type, r.link_id = body.link_type, body.link_id
+    r.web_links = clean_web_links(body.web_links) or None
+    r.updated_by_user_id = ctx.user.id
+    db.flush()
+    if snapshot(r) != before:
+        state = "RESOLVED" if r.resolved_at else ("DUE" if is_due(r) else "UPCOMING")
+        audit.record(db, ctx, "REMINDER_UPDATED", "reminder", r.id, before, {**snapshot(r), "edited_while": state})
     return r
 
 

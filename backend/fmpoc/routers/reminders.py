@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from ..deps import Ctx, get_db, require
-from ..schemas import ReminderIn, ReminderResolutionLinkIn, ReminderResolveIn, ReminderTasksIn, ReminderTickIn
+from ..schemas import ReminderDetailsIn, ReminderIn, ReminderResolutionLinkIn, ReminderResolveIn, ReminderTasksIn, ReminderTickIn
 from ..services import reminders as svc
 
 router = APIRouter(prefix="/api/reminders", tags=["reminders"])
@@ -42,6 +42,14 @@ def create(body: ReminderIn, db: Session = Depends(get_db), ctx: Ctx = Depends(v
 @router.put("/{rid}")
 def update(rid: int, body: ReminderIn, db: Session = Depends(get_db), ctx: Ctx = Depends(viewer)):
     r = svc.update(db, ctx, svc.get(db, ctx, rid), body)
+    db.commit()
+    return svc.out(db, ctx, r)
+
+
+@router.put("/{rid}/details")
+def update_details(rid: int, body: ReminderDetailsIn, db: Session = Depends(get_db), ctx: Ctx = Depends(viewer)):
+    """2.7.0 (#627): Details, the item link and the web links - also while Due and after resolving."""
+    r = svc.update_details(db, ctx, svc.get(db, ctx, rid), body)
     db.commit()
     return svc.out(db, ctx, r)
 
