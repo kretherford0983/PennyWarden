@@ -7,7 +7,7 @@ import { useMe } from "../App";
 import { TaskEditor, TaskList, TasksDialog, draftsOf, tasksBody, type TaskDraft } from "./ReminderTasks";
 import { ExternalLink, Linkify } from "../linkify";
 
-type View = "due" | "upcoming" | "resolved";
+type View = "due" | "soon" | "upcoming" | "resolved";   // 2.7.0 (#641): soon = Upcoming, upcoming = Scheduled
 export const REMINDERS_CHANGED = "fm:reminders-changed"; // the bell in the top bar listens for this
 
 export function ReminderItem({ r, onResolve, onReopen, onEdit, onDelete, onEditTasks, onEditDetails, onAttach, onChanged, collapsible }: {
@@ -38,7 +38,7 @@ export function ReminderItem({ r, onResolve, onReopen, onEdit, onDelete, onEditT
           {r.overdue_days > 0 ? <span className="badge red">{r.overdue_days} day{r.overdue_days === 1 ? "" : "s"} overdue</span> : null}
         </div>
         <div className="muted">
-          Due {r.due_date}{r.state === "UPCOMING" && r.show_date !== r.due_date ? ` · shown from ${r.show_date}` : ""}
+          Due {r.due_date}{(r.state === "UPCOMING" || r.state === "SOON") && r.show_date !== r.due_date ? ` · shown from ${r.show_date}` : ""}
           {r.scope === "ORGANIZATION" && r.owner ? ` · set by ${r.owner}` : ""}
           {r.link ? <> · <Link to={r.link.url}>{r.link.label}</Link></> : null}
           {r.repeat_label ? <> · <span data-testid="reminder-repeat">{r.repeat_label}</span></> : null}
@@ -101,11 +101,15 @@ export function ReminderItem({ r, onResolve, onReopen, onEdit, onDelete, onEditT
 }
 
 export default function Notifications() {
-  const { can } = useMe();
+  const { can, me } = useMe();
+  // 2.7.0 (#641): Due · Upcoming (near-term, only with a window set on My account) · Scheduled (for those who manage
+  // reminders: Budget Managers, and owners of personal ones) · Resolved
+  const tabs: View[] = ["due", ...((me.reminder_soon_months || 0) > 0 ? ["soon" as View] : []),
+    ...(can("reminder.personal") || can("reminder.org_manage") ? ["upcoming" as View] : []), "resolved"];
   // 2.7.0 (#627): /notifications?view=upcoming opens a tab (the "not copied" warning links to the next occurrence)
   const [view, setView] = useState<View>(() => {
-    const q = new URLSearchParams(window.location.search).get("view");
-    return q === "upcoming" || q === "resolved" ? q : "due";
+    const q = new URLSearchParams(window.location.search).get("view") as View | null;
+    return q && tabs.includes(q) ? q : "due";
   });
   const [editDetails, setEditDetails] = useState<any>(null);
   const [attaching, setAttaching] = useState<any>(null);   // 2.7.0 (#628)
@@ -122,7 +126,10 @@ export default function Notifications() {
     setErr(null);
     try { await fn(); changed(); } catch (x) { setErr(x); }
   };
-  const empty: Record<View, string> = { due: "Nothing needs your attention.", upcoming: "No upcoming reminders.", resolved: "No resolved reminders." };
+  const empty: Record<View, string> = { due: "Nothing needs your attention.",
+    soon: `Nothing is coming up in the next ${me.reminder_soon_months} month${me.reminder_soon_months === 1 ? "" : "s"}.`,
+    upcoming: "No scheduled reminders.", resolved: "No resolved reminders." };
+  const label: Record<View, string> = { due: "Due", soon: "Upcoming", upcoming: "Scheduled", resolved: "Resolved" };
   return (
     <div>
       <div className="page-head">
@@ -130,9 +137,9 @@ export default function Notifications() {
         {canCreate ? <button className="primary" onClick={() => setEdit({})}>New reminder</button> : null}
       </div>
       <div role="tablist" className="row">
-        {(["due", "upcoming", "resolved"] as View[]).map((v) => (
+        {tabs.map((v) => (
           <button key={v} role="tab" aria-selected={view === v} className={view === v ? "primary" : ""} onClick={() => setView(v)}>
-            {v === "due" ? "Due" : v === "upcoming" ? "Upcoming" : "Resolved"}
+            {label[v]}
           </button>
         ))}
       </div>
@@ -427,7 +434,7 @@ export function DetailsDialog({ r, onClose, onSaved }: { r: any; onClose: () => 
         {r.next_occurrence ? (
           <div className="alert warn" role="alert" data-testid="details-not-copied">
             The next one (due {r.next_occurrence.due_date}) already exists: this change isn't copied to it.{" "}
-            <Link to="/notifications?view=upcoming">Update it under Upcoming</Link> if it needs the same change.
+            <Link to="/notifications?view=upcoming">Update it under Scheduled</Link> (or Upcoming, if it's coming up soon) if it needs the same change.
           </div>
         ) : null}
         <Field label="Details (optional)"><textarea rows={3} maxLength={2000} value={details} onChange={(e) => setDetails(e.target.value)} /></Field>

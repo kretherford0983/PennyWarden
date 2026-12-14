@@ -2643,7 +2643,7 @@ test("CR-036: organization and personal reminders - bell, dashboard, resolve wit
   await dlg.getByLabel("Reminder", { exact: true }).fill("Renew my token");
   await dlg.getByLabel("Due date").fill(`${Number(today.slice(0, 4)) + 1}-01-15`);
   await dlg.getByRole("button", { name: "Save" }).click();
-  await page.getByRole("tab", { name: "Upcoming" }).click();
+  await page.getByRole("tab", { name: "Scheduled" }).click();
   await expect(page.getByTestId("reminder")).toContainText("Renew my token");
   await expect(page.getByRole("button", { name: "Edit Renew my token" })).toBeVisible();
   await expect(page.getByTestId("bell-count")).toHaveText("1");
@@ -2711,7 +2711,7 @@ test("1.6.7: a recurring organization reminder creates its next occurrence when 
   await expect(dlg).toContainText("The next one will be due");
   await dlg.getByRole("button", { name: "Mark as resolved" }).click();
   await expect(item).toHaveCount(0);
-  await page.getByRole("tab", { name: "Upcoming" }).click();
+  await page.getByRole("tab", { name: "Scheduled" }).click();
   await expect(item).toHaveCount(1);
   await expect(item.getByTestId("reminder-repeat")).toHaveText("Repeats every 3 months");
   await page.screenshot({ path: "e2e-screenshots/light-reminder-repeat-upcoming.png" });
@@ -2796,7 +2796,7 @@ test("#627: a due reminder's details and links from the dashboard ⋯ menu; step
   await expect(dlg.getByTestId("details-not-copied")).toContainText("isn't copied");
   await dlg.getByRole("button", { name: "Cancel" }).click();
   // the next occurrence (copied when resolved) carries what was added while due
-  await page.getByRole("tab", { name: "Upcoming" }).click();
+  await page.getByRole("tab", { name: "Scheduled" }).click();
   const nxt = page.getByTestId("reminder").filter({ hasText: "Renew the insurance" });
   await expect(nxt).toContainText("Agent: Pat");
   page.once("dialog", (d) => d.accept());
@@ -2837,6 +2837,44 @@ test("#628: attachments added in the Resolve dialog and later; opened from the r
   page.once("dialog", (d) => d.accept());
   await item.getByRole("button", { name: "Remove filed-form.pdf" }).click();
   await expect(item.getByTestId("reminder-attachments")).not.toContainText("filed-form.pdf");
+  await logout(page);
+});
+
+// ---------------------------------------------------------------- 2.7.0 (#641): Upcoming window, Scheduled
+test("#641: My account's Upcoming window adds the Upcoming tab; Off hides it; further-out reminders are Scheduled", async ({ page }) => {
+  const d = new Date(); d.setDate(d.getDate() + 40);
+  const due = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  await login(page, "bm1");
+  await page.getByRole("link", { name: /Notifications/ }).click();
+  await expect(page.getByRole("tab", { name: "Upcoming" })).toHaveCount(0);           // Off by default
+  await page.getByRole("button", { name: "New reminder" }).click();
+  const dlg = page.getByRole("dialog", { name: "New reminder" });
+  await dlg.getByRole("combobox").first().selectOption("ORGANIZATION");
+  await dlg.getByLabel("Reminder", { exact: true }).fill("Order next year's checks");
+  await dlg.getByLabel("Due date").fill(due);
+  await dlg.getByLabel("Show days before").fill("0");
+  await dlg.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("tab", { name: "Scheduled" }).click();
+  const item = page.getByTestId("reminder").filter({ hasText: "Order next year's checks" });
+  await expect(item).toBeVisible();
+  // two months ahead: it moves to Upcoming, still fully editable
+  await page.goto("/account");
+  await page.getByLabel("Show upcoming reminders").selectOption("2");
+  await page.goto("/notifications");
+  await page.getByRole("tab", { name: "Upcoming" }).click();
+  await expect(item).toBeVisible();
+  await expect(item.getByRole("button", { name: /Edit/ }).or(item.getByRole("button", { name: /More actions|⋯/ })).first()).toBeVisible();
+  await page.getByRole("tab", { name: "Scheduled" }).click();
+  await expect(item).toHaveCount(0);
+  // Off again: the tab is hidden, the reminder is Scheduled
+  await page.goto("/account");
+  await page.getByLabel("Show upcoming reminders").selectOption("0");
+  await page.goto("/notifications");
+  await expect(page.getByRole("tab", { name: "Upcoming" })).toHaveCount(0);
+  await page.getByRole("tab", { name: "Scheduled" }).click();
+  page.once("dialog", (x) => x.accept());
+  await rowAction(page, "Order next year's checks", "Delete");
+  await expect(item).toHaveCount(0);
   await logout(page);
 });
 

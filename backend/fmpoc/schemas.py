@@ -100,6 +100,7 @@ class PreferencesIn(In):
     name_order: Literal["FIRST_LAST", "LAST_FIRST"] | None = None
     # 2.2.0 (#351): Fundraiser series years, newest first ("desc", the default) or oldest first
     fundraiser_series_sort: Literal["desc", "asc"] | None = None
+    reminder_soon_months: int | None = Field(None, ge=0, le=12)   # 2.7.0 (#641): 0 = off
 
 
 Domain = Literal["ADMINISTRATOR", "FINANCIAL", "AUDITOR", "COMBINED"]  # 1.9.0 (#54): COMBINED on local installs
