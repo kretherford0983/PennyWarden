@@ -212,6 +212,24 @@ due_date}. Rules:
   checks; who may edit; resolved + next not changed; carried forward while Due). E2E *#627* (from the dashboard;
   steps there; resolved warning; next carries it).
 
+**2.7.0 — attachments when resolving a reminder (#628, decided with Kyle 2026-12-07).** Migration
+`0093_reminder_attachments`: `attachment.reminder_id` (no FK, like `fundraiser_id`). Served only through the reminder:
+`POST /api/reminders/{id}/attachments` (multipart, `attach_anyway` as #425), `GET .../attachments/{aid}/content` and
+`POST .../attachments/{aid}/remove`; `attachments.get` answers 404 for a reminder's attachment, so the generic routes
+never serve one. The file checks are shared (`attachments.check_file`); identical content is stored once
+(`new_record`, #425). `out()` adds `attachments` (active, with `content_url` and `can_remove`) and `can_attach`.
+- **BR-REM-ATT-001** optional attachments on a **resolved** reminder (in the Resolve dialog, which uploads after
+  resolving, or later): added and removed by whoever may resolve it (`_can_resolve`), seen by whoever can see it
+  (`can_see`; a personal reminder's by its owner only). Removing marks it removed with who and when (BR-001), audited
+  ATTACHMENT_ADDED / ATTACHMENT_REMOVED. Never in a report; not copied to the next occurrence; kept when reopened
+  (added again only once resolved).
+- Backups include them (the attachment table and files). Partial restore (#319) keeps attachments with *Data*, so
+  restoring *Reminders* alone brings no reminder attachments, and *Data* alone may bring attachments of reminders that
+  aren't restored (never shown, since they're served through their reminder).
+- ACs **AC-REM-ATT-001..003** in `tests/test_v270_reminder_attachments.py` (add after resolving, duplicate asks, bad
+  type 415, served only through the reminder, remove kept + audited; who adds and sees, personal private; not copied,
+  kept when reopened). E2E *#628* (Resolve dialog, add later, open, remove).
+
 **2.6.0 — module sections in the Audit and Close reports (#609, decided with Kyle 2026-11-26).**
 `services/report_modules.py` builds the Invoices and Donations sections; `reports.build_audit_report` adds them after
 the events (order: Events, Invoices, Donations, then the signature page). New rules (spec docs unchanged):

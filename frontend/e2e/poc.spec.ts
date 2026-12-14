@@ -2805,6 +2805,41 @@ test("#627: a due reminder's details and links from the dashboard ⋯ menu; step
   await logout(page);
 });
 
+// ---------------------------------------------------------------- 2.7.0 (#628): attachments when resolving
+test("#628: attachments added in the Resolve dialog and later; opened from the reminder; removed", async ({ page }) => {
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  await login(page, "bm1");
+  await page.getByRole("link", { name: /Notifications/ }).click();
+  await page.getByRole("button", { name: "New reminder" }).click();
+  const dlg = page.getByRole("dialog", { name: "New reminder" });
+  await dlg.getByRole("combobox").first().selectOption("ORGANIZATION");
+  await dlg.getByLabel("Reminder", { exact: true }).fill("File the annual form");
+  await dlg.getByLabel("Due date").fill(today);
+  await dlg.getByRole("button", { name: "Save" }).click();
+  await rowAction(page, "File the annual form", "Resolve…");
+  const res = page.getByRole("dialog", { name: "Resolve reminder" });
+  await res.getByTestId("resolve-attachments").setInputFiles({ name: "filed-form.pdf", mimeType: "application/pdf", buffer: pdfOf("filed-form") });
+  await res.getByRole("button", { name: "Mark as resolved" }).click();
+  await expect(res).toHaveCount(0);
+  await page.getByRole("tab", { name: "Resolved" }).click();
+  const item = page.getByTestId("reminder").filter({ hasText: "File the annual form" });
+  const file = item.getByTestId("reminder-attachments").getByRole("link", { name: "filed-form.pdf" });
+  await expect(file).toHaveAttribute("href", /\/api\/reminders\/\d+\/attachments\/\d+\/content$/);
+  expect((await page.request.get(await file.getAttribute("href") as string)).status()).toBe(200);
+  // more later, from the ⋯ menu
+  await rowAction(page, "File the annual form", "Add attachment…");
+  const add = page.getByRole("dialog", { name: "Add attachment" });
+  await add.getByLabel("Files").setInputFiles({ name: "confirmation.pdf", mimeType: "application/pdf", buffer: pdfOf("confirmation") });
+  await add.getByRole("button", { name: "Attach" }).click();
+  await expect(item.getByTestId("reminder-attachments")).toContainText("confirmation.pdf");
+  // removing asks first; the file is kept in the history
+  page.once("dialog", (d) => d.accept());
+  await item.getByRole("button", { name: "Remove filed-form.pdf" }).click();
+  await expect(item.getByTestId("reminder-attachments")).not.toContainText("filed-form.pdf");
+  await logout(page);
+});
+
 // ---------------------------------------------------------------- 2.4.0 (#551): reminder tasks
 test("#551: reminder tasks - steps ticked one at a time, contacts by position, app functions, the objective completes it", async ({ page }) => {
   const now = new Date();

@@ -30,7 +30,7 @@ from sqlalchemy.orm import Session
 
 from .. import audit
 from ..errors import AppError, forbidden, not_found, validation
-from ..models import BankAccount, Budget, FiscalYear, Reminder, User, utcnow
+from ..models import Attachment, BankAccount, Budget, FiscalYear, Reminder, User, utcnow
 from . import bank_accounts as bank
 from . import reminder_tasks as tasks_svc
 from .common import budget_label
@@ -164,7 +164,10 @@ def out(db: Session, ctx, r: Reminder, users: dict[int, str] | None = None) -> d
             "can_edit_tasks": state != "RESOLVED" and _can_edit(ctx, r),
             # 2.7.0 (#627): Details, the link and web links stay editable while Due and after resolving
             "can_edit_details": state != "UPCOMING" and _can_edit(ctx, r),
-            "next_occurrence": _next_brief(db, r) if state == "RESOLVED" and _can_edit(ctx, r) else None}
+            "next_occurrence": _next_brief(db, r) if state == "RESOLVED" and _can_edit(ctx, r) else None,
+            # 2.7.0 (#628): what was done - added when resolving or later, by whoever may resolve it
+            "attachments": attachments_out(db, ctx, r),
+            "can_attach": state == "RESOLVED" and _can_resolve(ctx, r)}
 
 
 def _visible(db: Session, ctx) -> list[Reminder]:
@@ -280,6 +283,65 @@ def update(db: Session, ctx, r: Reminder, body) -> Reminder:
     if snapshot(r) != before:
         audit.record(db, ctx, "REMINDER_UPDATED", "reminder", r.id, before, snapshot(r))
     return r
+
+
+# ------------------------------------------------------------------ 2.7.0 (#628) attachments when resolving
+def _attachments(db: Session, r: Reminder) -> list[Attachment]:
+    from .attachments import DISPLAY_ORDER
+    return list(db.scalars(select(Attachment).where(Attachment.reminder_id == r.id, Attachment.active.is_(True))
+                           .order_by(*DISPLAY_ORDER)))
+
+
+def attachments_out(db: Session, ctx, r: Reminder) -> list[dict]:
+    can = r.resolved_at is not None and _can_resolve(ctx, r)
+    return [{"id": a.id, "original_filename": a.original_filename, "mime_type": a.mime_type, "size_bytes": a.size_bytes,
+             "uploaded_at": a.uploaded_at.isoformat() + "Z", "can_remove": can,
+             "content_url": f"/api/reminders/{r.id}/attachments/{a.id}/content"} for a in _attachments(db, r)]
+
+
+def add_attachment(db: Session, ctx, settings, r: Reminder, filename: str | None, data: bytes,
+                   attach_anyway: bool = False) -> Attachment:
+    """BR-REM-ATT-001: a resolved reminder takes attachments (PDF, JPEG, PNG, 5 MB) from whoever may resolve it -
+    in the Resolve dialog or later. They are the reminder's only: never in a report, not copied to the next
+    occurrence, kept when reopened. The caller commits (and discards a newly written file if that fails)."""
+    from . import attachments as att_svc
+    if not _can_resolve(ctx, r):
+        raise forbidden()
+    if r.resolved_at is None:
+        raise AppError(409, "REMINDER_NOT_RESOLVED", "Attachments are added when the reminder is resolved.")
+    clean, detected = att_svc.check_file(filename, data)
+    if not attach_anyway:
+        import hashlib
+        same = db.scalar(select(Attachment).where(Attachment.reminder_id == r.id, Attachment.active.is_(True),
+                                                  Attachment.sha256 == hashlib.sha256(data).hexdigest()))
+        if same is not None:
+            raise AppError(409, "DUPLICATE_ON_RECORD", f"This file is already attached here as \"{same.original_filename}\". "
+                           "Attach it again anyway?")
+    att, path = att_svc.new_record(db, ctx, settings, data, original_filename=clean, mime_type=detected,
+                                   reminder_id=r.id)
+    att._new_path = path   # for the router: removed if the commit fails
+    return att
+
+
+def reminder_attachment(db: Session, r: Reminder, att_id: int) -> Attachment:
+    a = db.get(Attachment, att_id)
+    if a is None or a.reminder_id != r.id or a.workspace_id != r.workspace_id:
+        raise not_found("Attachment")
+    return a
+
+
+def remove_attachment(db: Session, ctx, r: Reminder, a: Attachment) -> Attachment:
+    """Marked removed with who and when, kept and audited (BR-001: no hard deletes)."""
+    from . import attachments as att_svc
+    if not _can_resolve(ctx, r):
+        raise forbidden()
+    if not a.active:
+        raise AppError(409, "INVALID_STATE", "Attachment already removed.")
+    before = att_svc.snapshot(a)
+    a.active, a.removed_at, a.removed_by_user_id = False, utcnow(), ctx.user.id
+    db.flush()
+    audit.record(db, ctx, "ATTACHMENT_REMOVED", "attachment", a.id, before, att_svc.snapshot(a))
+    return a
 
 
 def _next_brief(db: Session, r: Reminder) -> dict | None:

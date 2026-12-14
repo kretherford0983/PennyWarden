@@ -511,6 +511,8 @@ class Attachment(Base):
     donation_statement_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     # 2.4.0 (#253): a sent invoice's PDF (every revision's stays)
     invoice_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    # 2.7.0 (#628): documentation added when resolving a reminder (never in reports; served through the reminder)
+    reminder_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     removed_at: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
     removed_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("app_user.id"), nullable=True)

@@ -1,7 +1,7 @@
 // v1.6.3 CR-036: reminders and notifications. Personal reminders are private; organization reminders are shared.
 import { useEffect, useState, type FormEvent } from "react";
 import { api, todayIso } from "../api";
-import { ErrorBox, Field, GuardedForm, Loading, Modal, RowMenu } from "../components";
+import { ErrorBox, Field, GuardedForm, Loading, Modal, RowMenu, useAttachmentUpload } from "../components";
 import { Link } from "../router";
 import { useMe } from "../App";
 import { TaskEditor, TaskList, TasksDialog, draftsOf, tasksBody, type TaskDraft } from "./ReminderTasks";
@@ -10,16 +10,17 @@ import { ExternalLink, Linkify } from "../linkify";
 type View = "due" | "upcoming" | "resolved";
 export const REMINDERS_CHANGED = "fm:reminders-changed"; // the bell in the top bar listens for this
 
-export function ReminderItem({ r, onResolve, onReopen, onEdit, onDelete, onEditTasks, onEditDetails, onChanged, collapsible }: {
+export function ReminderItem({ r, onResolve, onReopen, onEdit, onDelete, onEditTasks, onEditDetails, onAttach, onChanged, collapsible }: {
   r: any; onResolve?: (r: any) => void; onReopen?: (r: any) => void; onEdit?: (r: any) => void; onDelete?: (r: any) => void;
   onEditTasks?: (r: any) => void; onChanged?: () => void;   // 2.4.0 (#551)
   onEditDetails?: (r: any) => void;                         // 2.7.0 (#627)
+  onAttach?: (r: any) => void;                              // 2.7.0 (#628)
   collapsible?: boolean;   // 2.4.0 polish: the dashboard starts a reminder with steps collapsed
 }) {
   const [open, setOpen] = useState(false);
   // build 13: the item's own flags come from the server; during maintenance mode nobody but an Administrator may act
   const { paused } = useMe();
-  if (paused) { onResolve = onReopen = onEdit = onDelete = onEditTasks = onEditDetails = undefined; r = { ...r, can_tick: false, can_untick: false }; }
+  if (paused) { onResolve = onReopen = onEdit = onDelete = onEditTasks = onEditDetails = onAttach = undefined; r = { ...r, can_tick: false, can_untick: false }; }
   // only a reminder with steps collapses (to its title, due line and progress); one without steps is always shown in full
   const folds = !!collapsible && (r.tasks || []).some((t: any) => !t.objective);
   const shut = folds && !open;
@@ -61,6 +62,18 @@ export function ReminderItem({ r, onResolve, onReopen, onEdit, onDelete, onEditT
         ) : null}
         <TaskList r={r} onChanged={onChanged} collapsed={shut} />{/* 2.4.0 (#551) */}
         {r.state === "RESOLVED" ? <div className="muted">Resolved {String(r.resolved_at).slice(0, 10)} by {r.resolved_by || "?"}{r.resolution_note ? <> — <Linkify text={r.resolution_note} /></> : ""}</div> : null}
+        {/* 2.7.0 (#628): what was done - opens in a new tab; removing marks it removed (kept, audited) */}
+        {r.attachments?.length ? (
+          <div className="reminder-attachments" data-testid="reminder-attachments">
+            📎{" "}
+            {r.attachments.map((a: any, i: number) => (
+              <span key={a.id}>{i ? " · " : ""}<a href={a.content_url} target="_blank" rel="noopener">{a.original_filename}</a>
+                {a.can_remove && onChanged && !paused ? <> <button type="button" className="small link-button" aria-label={`Remove ${a.original_filename}`}
+                  onClick={async () => { if (window.confirm(`Remove “${a.original_filename}” from this reminder? It's kept in the history.`)) { await api.post(`/api/reminders/${r.id}/attachments/${a.id}/remove`); onChanged(); } }}>×</button></> : null}
+              </span>
+            ))}
+          </div>
+        ) : null}
         {/* 2.5.0 (#594): what resolved it - a link that opens it (label only without access) */}
         {r.state === "RESOLVED" && (r.resolution_link || r.can_edit_resolution_link) ? (
           <div data-testid="reminder-resolution-link">
@@ -79,6 +92,7 @@ export function ReminderItem({ r, onResolve, onReopen, onEdit, onDelete, onEditT
           r.can_edit_tasks && !r.can_edit && onEditTasks && { label: r.steps ? "Edit steps…" : "Add steps…", onClick: () => onEditTasks(r) },
           // 2.7.0 (#627): Details, the link and web links while Due and after resolving
           r.can_edit_details && onEditDetails && { label: "Edit details and links…", onClick: () => onEditDetails(r) },
+          r.can_attach && onAttach && { label: "Add attachment…", onClick: () => onAttach(r) },   // 2.7.0 (#628)
           r.can_edit && onDelete && { label: "Delete", onClick: () => onDelete(r), danger: true },
         ]} />
       </div>
@@ -94,6 +108,7 @@ export default function Notifications() {
     return q === "upcoming" || q === "resolved" ? q : "due";
   });
   const [editDetails, setEditDetails] = useState<any>(null);
+  const [attaching, setAttaching] = useState<any>(null);   // 2.7.0 (#628)
   const [items, setItems] = useState<any[] | null>(null);
   const [err, setErr] = useState<unknown>(null);
   const [edit, setEdit] = useState<any>(null);
@@ -125,7 +140,8 @@ export default function Notifications() {
       {!items ? <Loading /> : !items.length ? <p className="muted">{empty[view]}</p> : (
         <ul className="reminders">
           {items.map((r) => (
-            <ReminderItem key={r.id} r={r} onResolve={setResolving} onEdit={setEdit} onEditTasks={setEditTasks} onEditDetails={setEditDetails} onChanged={changed}
+            <ReminderItem key={r.id} r={r} onResolve={setResolving} onEdit={setEdit} onEditTasks={setEditTasks} onEditDetails={setEditDetails}
+              onAttach={setAttaching} onChanged={changed}
               onReopen={(x) => act(() => api.post(`/api/reminders/${x.id}/reopen`))}
               onDelete={(x) => window.confirm(`Delete the reminder “${x.title}”?`) && act(() => api.delete(`/api/reminders/${x.id}`))} />
           ))}
@@ -135,6 +151,7 @@ export default function Notifications() {
       {resolving ? <ResolveDialog r={resolving} onClose={() => setResolving(null)} onDone={() => { setResolving(null); changed(); }} /> : null}
       {editTasks ? <TasksDialog r={editTasks} onClose={() => setEditTasks(null)} onSaved={() => { setEditTasks(null); changed(); }} /> : null}
       {editDetails ? <DetailsDialog r={editDetails} onClose={() => setEditDetails(null)} onSaved={() => { setEditDetails(null); changed(); }} /> : null}
+      {attaching ? <AttachDialog r={attaching} onClose={() => setAttaching(null)} onSaved={() => { setAttaching(null); changed(); }} /> : null}
     </div>
   );
 }
@@ -143,29 +160,48 @@ export function ResolveDialog({ r, onClose, onDone }: { r: any; onClose: () => v
   const [note, setNote] = useState("");
   const [stop, setStop] = useState(false);
   const [link, setLink] = useState<any>(null);       // 2.5.0 (#594): { type, id, label } or null
+  const [files, setFiles] = useState<File[]>([]);    // 2.7.0 (#628): uploaded once it's resolved
+  const [resolved, setResolved] = useState(false);
+  const { upload, dialog } = useAttachmentUpload();
   const [err, setErr] = useState<unknown>(null);
   const open: any[] = (r.tasks || []).filter((t: any) => !t.done && !t.objective);   // 2.4.0 (#551): steps kept as skipped; a note is required
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    setErr(null);
     try {
-      await api.post(`/api/reminders/${r.id}/resolve`, { note: note || null, stop_repeating: stop,
-        resolution_link_type: link?.type ?? null, resolution_link_id: link?.id ?? null });
-      onDone();
-    } catch (x) { setErr(x); }
+      if (!resolved) {
+        await api.post(`/api/reminders/${r.id}/resolve`, { note: note || null, stop_repeating: stop,
+          resolution_link_type: link?.type ?? null, resolution_link_id: link?.id ?? null });
+        setResolved(true);
+      }
+    } catch (x) { setErr(x); return; }
+    // the reminder is resolved; a file that can't be attached is reported and can be added later (⋯ → Add attachment…)
+    const left: File[] = [];
+    for (const f of files) {
+      try { await upload(`/api/reminders/${r.id}/attachments`, f); } catch (x) { left.push(f); setErr(x); }
+    }
+    if (left.length) { setFiles(left); return; }
+    onDone();
   };
   return (
     <Modal title="Resolve reminder" onClose={onClose}>
       <GuardedForm onSubmit={submit}>
         <p><b>{r.title}</b> — due {r.due_date}</p>
         <ErrorBox error={err} />
-        {open.length ? (
+        {open.length && !resolved ? (
           <div className="alert warn" role="note">
             {open.length} step{open.length === 1 ? " isn't" : "s aren't"} completed and will be shown as skipped: {open.map((t) => t.title).join(", ")}. Say why in the note.
           </div>
         ) : null}
-        <Field label={open.length ? "Note" : "Note (optional)"} hint="Kept with the reminder and in the audit log."><input required={open.length > 0} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-        <LinkPicker value={link} onChange={setLink} />
-        {r.repeat_label ? (
+        {!resolved ? <Field label={open.length ? "Note" : "Note (optional)"} hint="Kept with the reminder and in the audit log."><input required={open.length > 0} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></Field> : null}
+        {resolved ? <div className="alert info" role="status">Resolved. The files below weren't attached: try again, or add them later with ⋯ → Add attachment….</div> : null}
+        {!resolved ? <LinkPicker value={link} onChange={setLink} /> : null}
+        <Field label="Attachments (optional)" hint="What was done: the filed form, a confirmation, a receipt. PDF, JPG or PNG, 5 MB each. Kept with the reminder only (not in reports).">
+          <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png" data-testid="resolve-attachments"
+                 onChange={(e) => setFiles(Array.from(e.target.files || []))} />
+        </Field>
+        {files.length ? <p className="hint">{files.map((f) => f.name).join(", ")}</p> : null}
+        {r.repeat_label && !resolved ? (
           r.next_due ? (
             <>
               <p className="hint">{r.repeat_label}. {stop ? "No further reminder will be created." : `The next one will be due ${r.next_due}.`}</p>
@@ -173,8 +209,40 @@ export function ResolveDialog({ r, onClose, onDone }: { r: any; onClose: () => v
             </>
           ) : <p className="hint">{r.repeat_label}. This is the last one.</p>
         ) : null}
-        <div className="actions"><button type="button" onClick={onClose}>Cancel</button><button className="primary" type="submit">Mark as resolved</button></div>
+        <div className="actions">
+          <button type="button" onClick={resolved ? onDone : onClose}>{resolved ? "Close" : "Cancel"}</button>
+          <button className="primary" type="submit">{resolved ? "Attach" : "Mark as resolved"}</button>
+        </div>
       </GuardedForm>
+      {dialog}
+    </Modal>
+  );
+}
+
+/** 2.7.0 (#628): add attachments to a resolved reminder later. */
+export function AttachDialog({ r, onClose, onSaved }: { r: any; onClose: () => void; onSaved: () => void }) {
+  const [files, setFiles] = useState<File[]>([]);
+  const [err, setErr] = useState<unknown>(null);
+  const { upload, dialog } = useAttachmentUpload();
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setErr(null);
+    try {
+      for (const f of files) await upload(`/api/reminders/${r.id}/attachments`, f);
+      onSaved();
+    } catch (x) { setErr(x); }
+  };
+  return (
+    <Modal title="Add attachment" onClose={onClose}>
+      <GuardedForm onSubmit={submit}>
+        <p><b>{r.title}</b> — resolved {String(r.resolved_at).slice(0, 10)}</p>
+        <ErrorBox error={err} />
+        <Field label="Files" hint="PDF, JPG or PNG, 5 MB each. Kept with the reminder only (not in reports).">
+          <input type="file" multiple required accept=".pdf,.jpg,.jpeg,.png" onChange={(e) => setFiles(Array.from(e.target.files || []))} />
+        </Field>
+        <div className="actions"><button type="button" onClick={onClose}>Cancel</button><button className="primary" type="submit">Attach</button></div>
+      </GuardedForm>
+      {dialog}
     </Modal>
   );
 }
