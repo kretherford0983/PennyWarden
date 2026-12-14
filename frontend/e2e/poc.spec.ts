@@ -1,7 +1,7 @@
 // E2E UI verification (AC-INIT-*, AC-UI-THEME-*, AC-FY-VIS-*, AC-SEC-005/011, AC-AUTH-SELF-001, AC-REG-001).
 import { spawn, spawnSync } from "node:child_process";
 import { createHmac } from "node:crypto";
-import { existsSync, mkdtempSync, readdirSync } from "node:fs";
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
@@ -1610,9 +1610,24 @@ test("#243: the published demo - built by the script, restored on a new install,
   const bundle = process.env.FM_BUNDLE;
   const dataDir = mkdtempSync(join(tmpdir(), "fm-demo-install-"));
   const args = ["--no-browser", "--port", String(port), "--data-dir", dataDir];
-  const child = spawn(bundle || py, bundle ? args : ["-m", "fmpoc", ...args], { cwd: join(root, "backend"), stdio: "ignore" });
+  // 2.7.0 (#243 hardening): the demo server's own log, added to any failure below so it explains itself
+  const logFile = join(dataDir, "demo-server.log");
+  const logFd = openSync(logFile, "a");
+  const child = spawn(bundle || py, bundle ? args : ["-m", "fmpoc", ...args], { cwd: join(root, "backend"), stdio: ["ignore", logFd, logFd] });
+  const base = `http://127.0.0.1:${port}`;
+  const logTail = () => { try { return readFileSync(logFile, "utf-8").split("\n").slice(-40).join("\n"); } catch { return "(no log)"; } };
+  // signs in and waits for the app - or for the sign-in page's error, reported with the server log
+  const signIn = async (password: string) => {
+    await expect(page.getByLabel("Username")).toBeEditable();
+    await page.getByLabel("Username").fill("demo-register");
+    await page.getByLabel("Password").fill(password);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    const nav = page.getByRole("navigation", { name: "Main navigation" });
+    const problem = page.getByRole("alert");
+    await expect(nav.or(problem).first()).toBeVisible({ timeout: 30_000 });
+    if (!(await nav.isVisible())) throw new Error(`sign-in failed: ${await problem.first().innerText()}\n--- demo server log ---\n${logTail()}`);
+  };
   try {
-    const base = `http://127.0.0.1:${port}`;
     for (let i = 0; i < 120; i++) {
       try { if ((await fetch(`${base}/api/health`)).ok) break; } catch { /* starting */ }
       await new Promise((r) => setTimeout(r, 250));
@@ -1626,10 +1641,7 @@ test("#243: the published demo - built by the script, restored on a new install,
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId("demo-banner")).toContainText("DEMO");
     // the published sign-in, then a change the next reset undoes
-    await page.getByLabel("Username").fill("demo-register");
-    await page.getByLabel("Password").fill("Demo-PennyWarden-2026");
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible({ timeout: 20_000 });
+    await signIn("Demo-PennyWarden-2026");
     await expect(page.getByTestId("demo-banner")).toBeVisible();
     await expect(page.getByTestId("demo-banner").getByRole("button", { name: "Remove the demo and start fresh" })).toHaveCount(0);
     await page.screenshot({ path: "e2e-screenshots/light-demo.png", fullPage: true });
@@ -1640,6 +1652,7 @@ test("#243: the published demo - built by the script, restored on a new install,
     await page.getByRole("button", { name: "Change password" }).click();
     await expect(page.getByText("Password changed.")).toBeVisible();
     await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();   // signed out before the reset starts
     // Reset demo data from the sign-in page: the published password works again
     const banner = page.getByTestId("demo-banner");
     await banner.getByRole("button", { name: "Reset demo data" }).click();
@@ -1647,12 +1660,15 @@ test("#243: the published demo - built by the script, restored on a new install,
     await expect(banner.getByRole("button", { name: "Resetting…" })).toBeVisible();
     await expect(banner.getByRole("button", { name: "Reset demo data" })).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible({ timeout: 30_000 });
-    await page.getByLabel("Username").fill("demo-register");
-    await page.getByLabel("Password").fill("Demo-PennyWarden-2026");
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible({ timeout: 20_000 });
+    // the server has finished the swap (not paused, and it didn't fail) before signing in
+    await expect.poll(async () => {
+      const st = await (await fetch(`${base}/api/system/status`)).json();
+      return st.maintenance ? "paused" : st.demo_reset_failed ? `reset failed\n${logTail()}` : "ready";
+    }, { timeout: 30_000 }).toBe("ready");
+    await signIn("Demo-PennyWarden-2026");
   } finally {
     child.kill();
+    closeSync(logFd);
   }
 });
 

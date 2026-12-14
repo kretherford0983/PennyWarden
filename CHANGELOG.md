@@ -32,6 +32,10 @@ resolving, attachments when resolving, and a repeating reminder's budget link fo
 - **Resolved reminders by date** (#644): the Resolved tab shows the last 3 months, and **Resolved in** switches to the
   last 6 or 9 months, a Fiscal Year (this, last, the year before) or All.
 
+### Demo
+- **A demo reset that fails now says so** on the page instead of reloading as if it had worked (#243). The end-to-end
+  test of the demo now waits for the reset to finish and reports the demo server's log if signing in fails.
+
 ### Dependencies
 - **Web page:** React 18.3.1 → 19.3.1, React DOM 18.3.1 → 19.3.1 (#598). `THIRD-PARTY-NOTICES.txt` is
   regenerated.
