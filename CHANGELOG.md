@@ -12,6 +12,10 @@ resolving, attachments when resolving, and a repeating reminder's budget link fo
   renumbered or renamed, and a Fiscal Year link moves to that year. If that year isn't created yet, the link moves when
   it is; if no budget in it continues the linked one, the reminder shows a warning until one does. Each move is in the
   audit log.
+- **Web links in reminders** (#625). Web addresses typed in a reminder's details, steps or resolution note are
+  clickable, and a reminder can have a **Links** list (a label and a web address each, up to 10). Only https:// and
+  http:// addresses are linked; links open in a new tab. Web links sit beside the existing link to a Fiscal Year,
+  budget or account, and repeating reminders copy them to the next occurrence.
 
 ### Dependencies
 - **Web page:** React 18.3.1 → 19.3.1, React DOM 18.3.1 → 19.3.1 (#598). `THIRD-PARTY-NOTICES.txt` is

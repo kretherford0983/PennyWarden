@@ -5,6 +5,7 @@ import { ErrorBox, Field, GuardedForm, Loading, Modal, RowMenu } from "../compon
 import { Link } from "../router";
 import { useMe } from "../App";
 import { TaskEditor, TaskList, TasksDialog, draftsOf, tasksBody, type TaskDraft } from "./ReminderTasks";
+import { ExternalLink, Linkify } from "../linkify";
 
 type View = "due" | "upcoming" | "resolved";
 export const REMINDERS_CHANGED = "fm:reminders-changed"; // the bell in the top bar listens for this
@@ -47,9 +48,18 @@ export function ReminderItem({ r, onResolve, onReopen, onEdit, onDelete, onEditT
             {r.link_notice.level === "warning" ? "⚠ " : ""}{r.link_notice.text}
           </div>
         ) : null}
-        {r.details && !shut ? <div className="pre-wrap">{r.details}</div> : null}
+        {r.details && !shut ? <div className="pre-wrap"><Linkify text={r.details} /></div> : null}
+        {/* 2.7.0 (#625): the Links list - opens in a new tab, the address shown on hover */}
+        {r.web_links?.length && !shut ? (
+          <div className="reminder-web-links" data-testid="reminder-web-links">
+            Links:{" "}
+            {r.web_links.map((l: any, i: number) => (
+              <span key={i}>{i ? " · " : ""}<ExternalLink href={l.url} title={l.url}>{l.label}</ExternalLink> <span className="muted">↗</span></span>
+            ))}
+          </div>
+        ) : null}
         <TaskList r={r} onChanged={onChanged} collapsed={shut} />{/* 2.4.0 (#551) */}
-        {r.state === "RESOLVED" ? <div className="muted">Resolved {String(r.resolved_at).slice(0, 10)} by {r.resolved_by || "?"}{r.resolution_note ? ` — ${r.resolution_note}` : ""}</div> : null}
+        {r.state === "RESOLVED" ? <div className="muted">Resolved {String(r.resolved_at).slice(0, 10)} by {r.resolved_by || "?"}{r.resolution_note ? <> — <Linkify text={r.resolution_note} /></> : ""}</div> : null}
         {/* 2.5.0 (#594): what resolved it - a link that opens it (label only without access) */}
         {r.state === "RESOLVED" && (r.resolution_link || r.can_edit_resolution_link) ? (
           <div data-testid="reminder-resolution-link">
@@ -160,6 +170,33 @@ export function ResolveDialog({ r, onClose, onDone }: { r: any; onClose: () => v
   );
 }
 
+// 2.7.0 (#625, BR-REM-LINK-002): the Links list - label + web address, https:// or http:// only, up to 10
+type WebLink = { label: string; url: string };
+const WEB_URL = /^https?:\/\/[^\s/?#]+\S*$/i;
+
+export function WebLinksEditor({ value, onChange }: { value: WebLink[]; onChange: (v: WebLink[]) => void }) {
+  const put = (i: number, k: keyof WebLink, x: string) => onChange(value.map((l, j) => (j === i ? { ...l, [k]: x } : l)));
+  return (
+    <fieldset className="web-links-editor" data-testid="web-links-editor">
+      <legend>Links (optional)</legend>
+      <p className="hint">Web pages for this reminder, e.g. a filing portal. They open in a new tab. Web addresses typed in
+        the details or a step are links too.</p>
+      {value.map((l, i) => (
+        <div className="row fields" key={i}>
+          <Field label={`Label ${i + 1}`}><input required maxLength={80} value={l.label} onChange={(e) => put(i, "label", e.target.value)} /></Field>
+          <Field label={`Web address ${i + 1}`} hint="https://…">
+            <input type="url" required maxLength={2000} pattern="[Hh][Tt][Tt][Pp][Ss]?://.+" value={l.url}
+                   title="A web address starting with https:// or http://" onChange={(e) => put(i, "url", e.target.value)}
+                   aria-invalid={l.url !== "" && !WEB_URL.test(l.url)} />
+          </Field>
+          <button type="button" className="small" aria-label={`Remove link ${i + 1}`} onClick={() => onChange(value.filter((_, j) => j !== i))}>Remove</button>
+        </div>
+      ))}
+      {value.length < 10 ? <button type="button" className="small" onClick={() => onChange([...value, { label: "", url: "" }])}>Add link</button> : null}
+    </fieldset>
+  );
+}
+
 function ReminderForm({ current, onClose, onSaved }: { current: any; onClose: () => void; onSaved: () => void }) {
   const { can } = useMe();
   const org = can("reminder.org_manage");
@@ -172,6 +209,7 @@ function ReminderForm({ current, onClose, onSaved }: { current: any; onClose: ()
     repeat_unit: current.repeat_unit || "MONTH", repeat_until: current.repeat_until || "",
   });
   const [tasks, setTasks] = useState<TaskDraft[]>(draftsOf(current.tasks));   // 2.4.0 (#551)
+  const [links, setLinks] = useState<WebLink[]>((current.web_links || []).map((l: WebLink) => ({ ...l })));   // 2.7.0 (#625)
   const [opts, setOpts] = useState<{ value: string; label: string }[]>([]);
   const [err, setErr] = useState<unknown>(null);
   useEffect(() => {
@@ -202,7 +240,8 @@ function ReminderForm({ current, onClose, onSaved }: { current: any; onClose: ()
                    notify_days_before: Number(v.notify_days_before || 0),
                    link_type: v.link_type || null, link_id: v.link_type && v.link_id ? Number(v.link_id) : null,
                    repeat_every: repeats ? Number(v.repeat_every || 1) : null, repeat_unit: repeats ? v.repeat_unit : null,
-                   repeat_until: repeats && v.repeat_until ? v.repeat_until : null, ...tasksBody(tasks) };
+                   repeat_until: repeats && v.repeat_until ? v.repeat_until : null, ...tasksBody(tasks),
+                   web_links: links.filter((l) => l.label.trim() || l.url.trim()) };
     try {
       if (current.id) await api.put(`/api/reminders/${current.id}`, body); else await api.post("/api/reminders", body);
       onSaved();
@@ -258,6 +297,7 @@ function ReminderForm({ current, onClose, onSaved }: { current: any; onClose: ()
             </Field>
           ) : null}
         </div>
+        <WebLinksEditor value={links} onChange={setLinks} />
         <TaskEditor title={v.title} value={tasks} onChange={setTasks} />
         <p className="hint">Once it is shown, a reminder stays in everyone's notifications until it is resolved. It can be edited or deleted only before that; its tasks can still be changed.</p>
         <div className="actions"><button type="button" onClick={onClose}>Cancel</button><button className="primary" type="submit">Save</button></div>

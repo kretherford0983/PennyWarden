@@ -12,6 +12,18 @@ reminders also appear on the Dashboard.
 **Resolve** (with an optional note) clears it; a repeating one then creates the next. A resolved reminder can be
 **reopened**.
 
+**Web links** (2.7.0). Two ways to point a reminder at a web page, such as a filing portal or the bank's statements
+page:
+
+- **Type the address** in the details, a step or the resolution note. Anything starting with `https://` or `http://`
+  becomes a link (punctuation right after it, like a closing bracket or full stop, isn't part of the link).
+- **Links (optional)** in the reminder form: **Add link**, then a label (shown as the link text) and the web address.
+  Up to 10. Only `https://` and `http://` addresses are accepted.
+
+Links open in a new tab, and hovering over a label shows the full address. Web links are separate from the **Link to**
+item (a Fiscal Year, budget or account): a reminder can have both. A repeating reminder's next occurrence gets the same
+web links. Personal reminders' links are private, like the rest of the reminder.
+
 **A repeating reminder's budget or Fiscal Year link follows the years** (2.7.0). Each new occurrence links to the
 version in the Fiscal Year that contains its due date: the budget that **continues** the linked one (Budgets → Edit →
 *Continues*; copied budgets are linked for you), even if it was renumbered or renamed. Examples, for a reminder linked

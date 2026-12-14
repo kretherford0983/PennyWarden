@@ -931,6 +931,11 @@ class ReminderTickIn(In):
     note: OptStr(500) = None       # kept as the resolution note when this tick resolves the reminder
 
 
+class ReminderWebLinkIn(In):                   # 2.7.0 (#625): one entry of a reminder's Links list
+    label: Str(80)
+    url: Str(2000)
+
+
 class ReminderIn(In):
     scope: Literal["PERSONAL", "ORGANIZATION"] = "PERSONAL"
     title: Str(200)
@@ -945,6 +950,7 @@ class ReminderIn(In):
     repeat_until: Date | None = None
     tasks: list[ReminderTaskIn] | None = Field(None, max_length=25)   # 2.4.0 (#551): the steps; None = leave as is
     objective: ReminderObjectiveIn | None = None                       # 2.4.0 (#551): None = leave as is
+    web_links: list[ReminderWebLinkIn] | None = Field(None, max_length=10)   # 2.7.0 (#625): None = leave as is
 
 
 class ReminderResolveIn(In):
