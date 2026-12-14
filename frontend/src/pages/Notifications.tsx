@@ -119,8 +119,12 @@ export default function Notifications() {
   const [resolving, setResolving] = useState<any>(null);
   const [editTasks, setEditTasks] = useState<any>(null);   // 2.4.0 (#551)
   const canCreate = can("reminder.personal") || can("reminder.org_manage");
-  const load = () => api.get(`/api/reminders?view=${view}`).then(setItems, setErr);
-  useEffect(() => { setItems(null); load(); }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 2.7.0 (#644): the Resolved tab opens at the last 3 months; the choice isn't remembered
+  const [range, setRange] = useState("3m");
+  const [ranges, setRanges] = useState<{ key: string; label: string; from: string | null; to: string | null }[]>([]);
+  useEffect(() => { if (view === "resolved" && !ranges.length) api.get("/api/reminders/resolved-ranges").then(setRanges, () => undefined); }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
+  const load = () => api.get(`/api/reminders?view=${view}${view === "resolved" ? `&range=${range}` : ""}`).then(setItems, setErr);
+  useEffect(() => { setItems(null); load(); }, [view, range]); // eslint-disable-line react-hooks/exhaustive-deps
   const changed = () => { load(); window.dispatchEvent(new Event(REMINDERS_CHANGED)); };
   const act = async (fn: () => Promise<any>) => {
     setErr(null);
@@ -143,8 +147,17 @@ export default function Notifications() {
           </button>
         ))}
       </div>
+      {view === "resolved" && ranges.length ? (
+        <Field label="Resolved in">
+          <select aria-label="Resolved in" value={range} onChange={(e) => setRange(e.target.value)}>
+            {ranges.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
+          </select>
+        </Field>
+      ) : null}
       <ErrorBox error={err} />
-      {!items ? <Loading /> : !items.length ? <p className="muted">{empty[view]}</p> : (
+      {!items ? <Loading /> : !items.length ? <p className="muted">{view === "resolved" && range !== "all"
+        ? (() => { const x = ranges.find((y) => y.key === range); return x ? `No reminders resolved from ${x.from} to ${x.to}.` : empty[view]; })()
+        : empty[view]}</p> : (
         <ul className="reminders">
           {items.map((r) => (
             <ReminderItem key={r.id} r={r} onResolve={setResolving} onEdit={setEdit} onEditTasks={setEditTasks} onEditDetails={setEditDetails}

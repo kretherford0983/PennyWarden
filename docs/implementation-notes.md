@@ -251,6 +251,15 @@ never serve one. The file checks are shared (`attachments.check_file`); identica
   private; full edit until Due; bell unchanged). `test_v163` updated for decision 8. E2E *#641*; the *Upcoming* tab
   clicks of older E2E tests now click *Scheduled*.
 
+**2.7.0 — the Resolved date filter (#644, decided with Kyle 2026-12-11).** `GET /api/reminders?view=resolved&range=`
+(`3m` default, `6m`, `9m`, `fy_this`, `fy_last`, `fy_2`, `all`; ignored by the other views) filters on the server by
+the resolved date in the server's local date (CR-036); `GET /api/reminders/resolved-ranges` gives the choices with
+labels and dates for the page.
+- **BR-REM-RES-001** Last 3/6/9 months count back from today (month ends clamped); the tab always opens at 3 months.
+- **BR-REM-RES-002** the year choices are the organization's Fiscal Years (the one containing today, and the two
+  before it), labelled with their names; one that isn't in PennyWarden isn't offered (422 if asked for).
+- ACs **AC-REM-RES-001..003** in `tests/test_v270_reminder_resolved_filter.py`; E2E *#644*.
+
 **2.6.0 — module sections in the Audit and Close reports (#609, decided with Kyle 2026-11-26).**
 `services/report_modules.py` builds the Invoices and Donations sections; `reports.build_audit_report` adds them after
 the events (order: Events, Invoices, Donations, then the signature page). New rules (spec docs unchanged):

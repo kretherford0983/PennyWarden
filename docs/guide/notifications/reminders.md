@@ -9,7 +9,8 @@ Dashboard. The tabs (2.7.0):
   (1 December), with 2 months chosen, is under Upcoming from 1 October. **Off** (the default) hides this tab, and you
   see a reminder only once it's Due.
 - **Scheduled**: further out (Budget Managers, and your own personal reminders). Called *Upcoming* before 2.7.0.
-- **Resolved**: done.
+- **Resolved**: done. It opens at reminders resolved in the **last 3 months**; **Resolved in** changes that to the last
+  6 or 9 months, this, last or the year before's **Fiscal Year**, or **All**. It always opens at 3 months again.
 
 The tab never changes who can change a reminder: Budget Managers edit organization reminders in Upcoming and Scheduled
 alike, and everything is editable until it's Due. **Register Users** see organization reminders in their own Upcoming
