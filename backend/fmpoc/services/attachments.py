@@ -257,18 +257,8 @@ def store_system_fy_document(db: Session, ctx, settings, fy: FiscalYear, filenam
                       system_generated=True, sort_order=_next_position(db, "fiscal_year", fy.id))
 
 
-def store(db: Session, ctx, settings, owner_type: str, owner_id: int, filename: str | None, data: bytes,
-          document_type: str | None = None, attach_anyway: bool = False) -> Attachment:
-    check_manage(ctx, owner_type)
-    owner, _txn, _fy = _resolve_owner(db, ctx, owner_type, owner_id)
-    if owner_type == "fundraiser":
-        _fundraiser_open(db, ctx, owner)
-    if owner_type == "fiscal_year":
-        document_type = document_type or "UNSPECIFIED"
-        if document_type not in FY_DOCUMENT_TYPES:
-            raise validation("Unknown Fiscal Year document type.", "document_type")
-    elif document_type is not None:
-        raise validation("document_type applies to Fiscal Year attachments only.", "document_type")
+def check_file(filename: str | None, data: bytes) -> tuple[str, str]:
+    """The checks every upload passes (BR: PDF/JPEG/PNG, content matching the extension, 5 MB): (clean name, type)."""
     if len(data) == 0:
         raise validation("The file is empty.", "file")
     if len(data) > MAX_BYTES:
@@ -281,6 +271,22 @@ def store(db: Session, ctx, settings, owner_type: str, owner_id: int, filename: 
     if detected is None or detected != EXT_TYPES[ext]:
         raise AppError(415, "UNSUPPORTED_TYPE",
                        "The file content is not a valid PDF, JPEG or PNG matching its extension.")
+    return clean, detected
+
+
+def store(db: Session, ctx, settings, owner_type: str, owner_id: int, filename: str | None, data: bytes,
+          document_type: str | None = None, attach_anyway: bool = False) -> Attachment:
+    check_manage(ctx, owner_type)
+    owner, _txn, _fy = _resolve_owner(db, ctx, owner_type, owner_id)
+    if owner_type == "fundraiser":
+        _fundraiser_open(db, ctx, owner)
+    if owner_type == "fiscal_year":
+        document_type = document_type or "UNSPECIFIED"
+        if document_type not in FY_DOCUMENT_TYPES:
+            raise validation("Unknown Fiscal Year document type.", "document_type")
+    elif document_type is not None:
+        raise validation("document_type applies to Fiscal Year attachments only.", "document_type")
+    clean, detected = check_file(filename, data)
     # #425: the same file already attached to this record - the user decides (checked after validation, server-side)
     if not attach_anyway:
         col = getattr(Attachment, OWNER_COLUMN[owner_type])
@@ -381,6 +387,7 @@ def snapshot(a: Attachment) -> dict:
     return {"id": a.id, "original_filename": a.original_filename, "mime_type": a.mime_type, "size_bytes": a.size_bytes,
             "sha256": a.sha256, "fiscal_year_id": a.fiscal_year_id, "transaction_id": a.transaction_id,
             "allocation_id": a.allocation_id, "fundraiser_id": a.fundraiser_id, "active": a.active,
+            "reminder_id": a.reminder_id,                                                    # 2.7.0 (#628)
             "document_type": a.document_type,
             "system_generated": bool(a.system_generated)}  # sort_order is not snapshotted: reorders have their own event
 
@@ -411,6 +418,8 @@ def list_for(db: Session, ctx, owner_type: str, owner_id: int, include_removed: 
 
 def get(db: Session, ctx, att_id: int) -> Attachment:
     a = get_scoped(db, Attachment, att_id, ctx, "Attachment")
+    if a.reminder_id:                     # 2.7.0 (#628): only through the reminder (its own visibility rules)
+        raise not_found("Attachment")
     if a.invoice_id:                                          # 2.4.0 (#253): a sent invoice's PDF
         from . import invoices as inv_svc
         inv_svc.require_module(db, ctx)

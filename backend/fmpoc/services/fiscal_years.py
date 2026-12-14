@@ -98,6 +98,8 @@ def create(db: Session, ctx, data) -> FiscalYear:
     audit.record(db, ctx, "FISCAL_YEAR_CREATED", "fiscal_year", fy.id, None,
                  {**snapshot(fy), "confirmed_warnings": [w.code for w in warnings],
                   "copied_from_fiscal_year_id": source.id if source else None, "copied_budget_ids": copied})
+    from . import reminders as rsvc
+    rsvc.relink_open(db, ctx)       # 2.7.0 (#626): repeating reminders' links follow into the new year
     return fy
 
 
