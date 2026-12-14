@@ -2882,6 +2882,24 @@ test("#641: My account's Upcoming window adds the Upcoming tab; Off hides it; fu
   await logout(page);
 });
 
+// ---------------------------------------------------------------- 2.7.0 (#644): Resolved date filter
+test("#644: the Resolved tab opens at the last 3 months, offers Fiscal Years and All, and isn't remembered", async ({ page }) => {
+  await login(page, "bm1");
+  await page.getByRole("link", { name: /Notifications/ }).click();
+  await page.getByRole("tab", { name: "Resolved" }).click();
+  const pick = page.getByLabel("Resolved in");
+  await expect(pick).toHaveValue("3m");
+  await expect(pick.locator("option")).toContainText(["Last 3 months", "Last 6 months", "Last 9 months"]);
+  await expect(pick.locator("option").last()).toHaveText("All");
+  await expect(page.getByTestId("reminder").filter({ hasText: "File the annual form" })).toBeVisible();   // resolved today (#628)
+  await pick.selectOption("all");
+  await expect(page.getByTestId("reminder").filter({ hasText: "File the annual form" })).toBeVisible();
+  await page.reload();
+  await page.getByRole("tab", { name: "Resolved" }).click();
+  await expect(page.getByLabel("Resolved in")).toHaveValue("3m");
+  await logout(page);
+});
+
 // ---------------------------------------------------------------- 2.4.0 (#551): reminder tasks
 test("#551: reminder tasks - steps ticked one at a time, contacts by position, app functions, the objective completes it", async ({ page }) => {
   const now = new Date();

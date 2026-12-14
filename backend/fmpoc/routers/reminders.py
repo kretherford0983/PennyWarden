@@ -18,9 +18,16 @@ viewer = require("reminder.view")
 
 
 @router.get("")
-def list_reminders(view: Literal["due", "soon", "upcoming", "resolved"] = "due", db: Session = Depends(get_db),
-                   ctx: Ctx = Depends(viewer)):
-    return svc.listing(db, ctx, view)
+def list_reminders(view: Literal["due", "soon", "upcoming", "resolved"] = "due",
+                   range: Literal["3m", "6m", "9m", "fy_this", "fy_last", "fy_2", "all"] = "3m",   # 2.7.0 (#644)
+                   db: Session = Depends(get_db), ctx: Ctx = Depends(viewer)):
+    return svc.listing(db, ctx, view, range)
+
+
+@router.get("/resolved-ranges")
+def resolved_ranges(db: Session = Depends(get_db), ctx: Ctx = Depends(viewer)):
+    """2.7.0 (#644): the Resolved tab's date choices, with the Fiscal Years' names and dates."""
+    return svc.resolved_ranges(db, ctx)
 
 
 @router.get("/resolution-link-options")
