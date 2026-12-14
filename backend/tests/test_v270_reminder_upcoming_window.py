@@ -78,13 +78,13 @@ def test_budget_users_and_auditors(env, base, monkeypatch):
     r = env.bm.post("/api/reminders", mk("Now", "2026-10-01", days=0)).json()
     env.bm.post(f"/api/reminders/{r['id']}/resolve", {"note": "Done"})
     for c in (env.bu, env.auditor):
-        res = c.get("/api/reminders?view=resolved").json()
+        res = c.get("/api/reminders?view=resolved&range=all").json()   # today is pinned; #644's default is 3 months
         assert [i["title"] for i in res] == ["Now"] and res[0]["resolution_note"] == "Done"
         assert not res[0]["can_reopen"] and not res[0]["can_edit_details"] and not res[0]["can_attach"]
         assert c.post(f"/api/reminders/{r['id']}/reopen").status_code in (403, 404)
     p = env.ru.post("/api/reminders", {"scope": "PERSONAL", "title": "Mine", "due_date": "2026-10-01"}).json()
     env.ru.post(f"/api/reminders/{p['id']}/resolve", {})
-    assert "Mine" not in titles(env.auditor, "resolved")              # personal stays private
+    assert "Mine" not in titles(env.auditor, "resolved&range=all")              # personal stays private
 
 
 def test_editing_follows_the_role_and_full_edit_until_due(env, base):

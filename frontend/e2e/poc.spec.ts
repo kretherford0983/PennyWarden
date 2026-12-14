@@ -2859,7 +2859,9 @@ test("#641: My account's Upcoming window adds the Upcoming tab; Off hides it; fu
   await expect(item).toBeVisible();
   // two months ahead: it moves to Upcoming, still fully editable
   await page.goto("/account");
-  await page.getByLabel("Show upcoming reminders").selectOption("2");
+  // wait for the setting to be saved before leaving the page (navigating could cancel the request)
+  await Promise.all([page.waitForResponse((r) => r.url().endsWith("/api/me/preferences") && r.ok()),
+                     page.getByLabel("Show upcoming reminders").selectOption("2")]);
   await page.goto("/notifications");
   await page.getByRole("tab", { name: "Upcoming" }).click();
   await expect(item).toBeVisible();
@@ -2868,7 +2870,9 @@ test("#641: My account's Upcoming window adds the Upcoming tab; Off hides it; fu
   await expect(item).toHaveCount(0);
   // Off again: the tab is hidden, the reminder is Scheduled
   await page.goto("/account");
-  await page.getByLabel("Show upcoming reminders").selectOption("0");
+  // wait for the setting to be saved before leaving the page (navigating could cancel the request)
+  await Promise.all([page.waitForResponse((r) => r.url().endsWith("/api/me/preferences") && r.ok()),
+                     page.getByLabel("Show upcoming reminders").selectOption("0")]);
   await page.goto("/notifications");
   await expect(page.getByRole("tab", { name: "Upcoming" })).toHaveCount(0);
   await page.getByRole("tab", { name: "Scheduled" }).click();
