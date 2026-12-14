@@ -953,6 +953,13 @@ class ReminderIn(In):
     web_links: list[ReminderWebLinkIn] | None = Field(None, max_length=10)   # 2.7.0 (#625): None = leave as is
 
 
+class ReminderDetailsIn(In):                   # 2.7.0 (#627): the optional fields, editable while Due and after resolving
+    details: OptStr(2000) = None
+    link_type: Literal["FISCAL_YEAR", "BUDGET", "BANK_ACCOUNT"] | None = None
+    link_id: int | None = None
+    web_links: list[ReminderWebLinkIn] = Field(default_factory=list, max_length=10)
+
+
 class ReminderResolveIn(In):
     note: OptStr(500) = None
     stop_repeating: bool = False

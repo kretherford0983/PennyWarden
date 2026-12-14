@@ -16,6 +16,11 @@ resolving, attachments when resolving, and a repeating reminder's budget link fo
   clickable, and a reminder can have a **Links** list (a label and a web address each, up to 10). Only https:// and
   http:// addresses are linked; links open in a new tab. Web links sit beside the existing link to a Fiscal Year,
   budget or account, and repeating reminders copy them to the next occurrence.
+- **Fill in a reminder after it's shown** (#627). A Due or resolved reminder's details, link and web links can be
+  changed (**⋯ → Edit details and links…**); its title, dates and repeat still can't. On a repeating reminder, what's
+  added while Due carries to the next occurrence; a change after resolving isn't copied, and the dialog says so.
+- **The Dashboard's reminders have the same ⋯ actions as All reminders**: edit details and links, add or edit steps,
+  resolve (#627).
 
 ### Dependencies
 - **Web page:** React 18.3.1 → 19.3.1, React DOM 18.3.1 → 19.3.1 (#598). `THIRD-PARTY-NOTICES.txt` is

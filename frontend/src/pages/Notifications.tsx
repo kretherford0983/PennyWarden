@@ -10,15 +10,16 @@ import { ExternalLink, Linkify } from "../linkify";
 type View = "due" | "upcoming" | "resolved";
 export const REMINDERS_CHANGED = "fm:reminders-changed"; // the bell in the top bar listens for this
 
-export function ReminderItem({ r, onResolve, onReopen, onEdit, onDelete, onEditTasks, onChanged, collapsible }: {
+export function ReminderItem({ r, onResolve, onReopen, onEdit, onDelete, onEditTasks, onEditDetails, onChanged, collapsible }: {
   r: any; onResolve?: (r: any) => void; onReopen?: (r: any) => void; onEdit?: (r: any) => void; onDelete?: (r: any) => void;
   onEditTasks?: (r: any) => void; onChanged?: () => void;   // 2.4.0 (#551)
+  onEditDetails?: (r: any) => void;                         // 2.7.0 (#627)
   collapsible?: boolean;   // 2.4.0 polish: the dashboard starts a reminder with steps collapsed
 }) {
   const [open, setOpen] = useState(false);
   // build 13: the item's own flags come from the server; during maintenance mode nobody but an Administrator may act
   const { paused } = useMe();
-  if (paused) { onResolve = onReopen = onEdit = onDelete = onEditTasks = undefined; r = { ...r, can_tick: false, can_untick: false }; }
+  if (paused) { onResolve = onReopen = onEdit = onDelete = onEditTasks = onEditDetails = undefined; r = { ...r, can_tick: false, can_untick: false }; }
   // only a reminder with steps collapses (to its title, due line and progress); one without steps is always shown in full
   const folds = !!collapsible && (r.tasks || []).some((t: any) => !t.objective);
   const shut = folds && !open;
@@ -76,6 +77,8 @@ export function ReminderItem({ r, onResolve, onReopen, onEdit, onDelete, onEditT
           r.can_reopen && onReopen && { label: "Reopen", onClick: () => onReopen(r) },
           // 2.4.0 (#551): a shown reminder's tasks stay editable (the full Edit covers them before that)
           r.can_edit_tasks && !r.can_edit && onEditTasks && { label: r.steps ? "Edit steps…" : "Add steps…", onClick: () => onEditTasks(r) },
+          // 2.7.0 (#627): Details, the link and web links while Due and after resolving
+          r.can_edit_details && onEditDetails && { label: "Edit details and links…", onClick: () => onEditDetails(r) },
           r.can_edit && onDelete && { label: "Delete", onClick: () => onDelete(r), danger: true },
         ]} />
       </div>
@@ -85,7 +88,12 @@ export function ReminderItem({ r, onResolve, onReopen, onEdit, onDelete, onEditT
 
 export default function Notifications() {
   const { can } = useMe();
-  const [view, setView] = useState<View>("due");
+  // 2.7.0 (#627): /notifications?view=upcoming opens a tab (the "not copied" warning links to the next occurrence)
+  const [view, setView] = useState<View>(() => {
+    const q = new URLSearchParams(window.location.search).get("view");
+    return q === "upcoming" || q === "resolved" ? q : "due";
+  });
+  const [editDetails, setEditDetails] = useState<any>(null);
   const [items, setItems] = useState<any[] | null>(null);
   const [err, setErr] = useState<unknown>(null);
   const [edit, setEdit] = useState<any>(null);
@@ -117,7 +125,7 @@ export default function Notifications() {
       {!items ? <Loading /> : !items.length ? <p className="muted">{empty[view]}</p> : (
         <ul className="reminders">
           {items.map((r) => (
-            <ReminderItem key={r.id} r={r} onResolve={setResolving} onEdit={setEdit} onEditTasks={setEditTasks} onChanged={changed}
+            <ReminderItem key={r.id} r={r} onResolve={setResolving} onEdit={setEdit} onEditTasks={setEditTasks} onEditDetails={setEditDetails} onChanged={changed}
               onReopen={(x) => act(() => api.post(`/api/reminders/${x.id}/reopen`))}
               onDelete={(x) => window.confirm(`Delete the reminder “${x.title}”?`) && act(() => api.delete(`/api/reminders/${x.id}`))} />
           ))}
@@ -126,6 +134,7 @@ export default function Notifications() {
       {edit ? <ReminderForm current={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); changed(); }} /> : null}
       {resolving ? <ResolveDialog r={resolving} onClose={() => setResolving(null)} onDone={() => { setResolving(null); changed(); }} /> : null}
       {editTasks ? <TasksDialog r={editTasks} onClose={() => setEditTasks(null)} onSaved={() => { setEditTasks(null); changed(); }} /> : null}
+      {editDetails ? <DetailsDialog r={editDetails} onClose={() => setEditDetails(null)} onSaved={() => { setEditDetails(null); changed(); }} /> : null}
     </div>
   );
 }
@@ -210,26 +219,8 @@ function ReminderForm({ current, onClose, onSaved }: { current: any; onClose: ()
   });
   const [tasks, setTasks] = useState<TaskDraft[]>(draftsOf(current.tasks));   // 2.4.0 (#551)
   const [links, setLinks] = useState<WebLink[]>((current.web_links || []).map((l: WebLink) => ({ ...l })));   // 2.7.0 (#625)
-  const [opts, setOpts] = useState<{ value: string; label: string }[]>([]);
   const [err, setErr] = useState<unknown>(null);
-  useEffect(() => {
-    setOpts([]);
-    if (v.link_type === "FISCAL_YEAR") api.get("/api/fiscal-years").then((y) => setOpts(y.map((f: any) => ({ value: String(f.id), label: f.label }))), setErr);
-    else if (v.link_type === "BANK_ACCOUNT") api.get("/api/bank-accounts").then((a) => setOpts(a.map((x: any) => ({ value: String(x.id), label: x.label }))), setErr);
-    else if (v.link_type === "BUDGET") {
-      api.get("/api/fiscal-years").then(async (ys) => {
-        const out: { value: string; label: string }[] = [];
-        for (const y of ys) {
-          const t = await api.get(`/api/budgets?fiscal_year_id=${y.id}`);
-          for (const p of [...t.income, ...t.expense]) {
-            out.push({ value: String(p.id), label: `${y.display_name} · ${p.label}` });
-            for (const c of p.children || []) out.push({ value: String(c.id), label: `${y.display_name} · ${c.label}` });
-          }
-        }
-        setOpts(out);
-      }, setErr);
-    }
-  }, [v.link_type]);
+  const opts = useLinkOptions(v.link_type, setErr);
   const set = (k: string) => (e: any) => setV({ ...v, [k]: e.target.value });
   const repeats = v.scope === "ORGANIZATION" && v.repeat === "yes";
   const many = Number(v.repeat_every || 1) !== 1;
@@ -282,24 +273,99 @@ function ReminderForm({ current, onClose, onSaved }: { current: any; onClose: ()
           </div>
         ) : null}
         {repeats ? <p className="hint">Each time it is resolved, the next one is created, counted from the due date above (not from the day it was resolved).</p> : null}
-        <div className="row fields">
-          <Field label="Link to (optional)">
-            <select value={v.link_type} onChange={(e) => setV({ ...v, link_type: e.target.value, link_id: "" })}>
-              <option value="">— nothing —</option><option value="FISCAL_YEAR">A Fiscal Year</option><option value="BUDGET">A budget</option><option value="BANK_ACCOUNT">A bank account</option>
-            </select>
-          </Field>
-          {v.link_type ? (
-            <Field label="Item">
-              <select required value={v.link_id} onChange={set("link_id")}>
-                <option value="">— choose —</option>
-                {opts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-            </Field>
-          ) : null}
-        </div>
+        <LinkToFields linkType={v.link_type} linkId={v.link_id} opts={opts}
+          onType={(t) => setV({ ...v, link_type: t, link_id: "" })} onId={(id) => setV({ ...v, link_id: id })} />
         <WebLinksEditor value={links} onChange={setLinks} />
         <TaskEditor title={v.title} value={tasks} onChange={setTasks} />
-        <p className="hint">Once it is shown, a reminder stays in everyone's notifications until it is resolved. It can be edited or deleted only before that; its tasks can still be changed.</p>
+        <p className="hint">Once it is shown, a reminder stays in everyone's notifications until it is resolved. Its title, dates and repeat can be changed only before that; its details, links and tasks can still be changed.</p>
+        <div className="actions"><button type="button" onClick={onClose}>Cancel</button><button className="primary" type="submit">Save</button></div>
+      </GuardedForm>
+    </Modal>
+  );
+}
+
+/** The options of "Link to" for the chosen kind (a Fiscal Year, a budget of any year, a bank account). */
+function useLinkOptions(linkType: string, setErr: (x: unknown) => void) {
+  const [opts, setOpts] = useState<{ value: string; label: string }[]>([]);
+  useEffect(() => {
+    setOpts([]);
+    const v = { link_type: linkType };
+    if (v.link_type === "FISCAL_YEAR") api.get("/api/fiscal-years").then((y) => setOpts(y.map((f: any) => ({ value: String(f.id), label: f.label }))), setErr);
+    else if (v.link_type === "BANK_ACCOUNT") api.get("/api/bank-accounts").then((a) => setOpts(a.map((x: any) => ({ value: String(x.id), label: x.label }))), setErr);
+    else if (v.link_type === "BUDGET") {
+      api.get("/api/fiscal-years").then(async (ys) => {
+        const out: { value: string; label: string }[] = [];
+        for (const y of ys) {
+          const t = await api.get(`/api/budgets?fiscal_year_id=${y.id}`);
+          for (const p of [...t.income, ...t.expense]) {
+            out.push({ value: String(p.id), label: `${y.display_name} · ${p.label}` });
+            for (const c of p.children || []) out.push({ value: String(c.id), label: `${y.display_name} · ${c.label}` });
+          }
+        }
+        setOpts(out);
+      }, setErr);
+    }
+  }, [linkType]);
+  return opts;
+}
+
+function LinkToFields({ linkType, linkId, opts, onType, onId }: {
+  linkType: string; linkId: string; opts: { value: string; label: string }[]; onType: (t: string) => void; onId: (id: string) => void;
+}) {
+  return (
+    <div className="row fields">
+      <Field label="Link to (optional)">
+        <select value={linkType} onChange={(e) => onType(e.target.value)}>
+          <option value="">— nothing —</option><option value="FISCAL_YEAR">A Fiscal Year</option><option value="BUDGET">A budget</option><option value="BANK_ACCOUNT">A bank account</option>
+        </select>
+      </Field>
+      {linkType ? (
+        <Field label="Item">
+          <select required value={linkId} onChange={(e) => onId(e.target.value)}>
+            <option value="">— choose —</option>
+            {opts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </Field>
+      ) : null}
+    </div>
+  );
+}
+
+/** 2.7.0 (#627, BR-REM-EDIT-001): Details, the item link and web links of a Due or resolved reminder. The title, dates,
+ * show-days-before, scope and repeat stay as they are once a reminder is shown. */
+export function DetailsDialog({ r, onClose, onSaved }: { r: any; onClose: () => void; onSaved: () => void }) {
+  const [details, setDetails] = useState<string>(r.details || "");
+  const [linkType, setLinkType] = useState<string>(r.link_type || "");
+  const [linkId, setLinkId] = useState<string>(r.link_id ? String(r.link_id) : "");
+  const [links, setLinks] = useState<WebLink[]>((r.web_links || []).map((l: WebLink) => ({ ...l })));
+  const [err, setErr] = useState<unknown>(null);
+  const opts = useLinkOptions(linkType, setErr);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setErr(null);
+    try {
+      await api.put(`/api/reminders/${r.id}/details`, { details: details || null, link_type: linkType || null,
+        link_id: linkType && linkId ? Number(linkId) : null, web_links: links.filter((l) => l.label.trim() || l.url.trim()) });
+      onSaved();
+    } catch (x) { setErr(x); }
+  };
+  return (
+    <Modal title="Edit details and links" onClose={onClose} wide>
+      <GuardedForm onSubmit={submit}>
+        <ErrorBox error={err} />
+        <p><b>{r.title}</b> — due {r.due_date}{r.repeat_label ? ` · ${r.repeat_label}` : ""}</p>
+        <p className="hint">{r.state === "RESOLVED" ? "This reminder is resolved" : "This reminder is shown"}, so its title, due date,
+          show-days-before and repeat can't be changed{r.state === "RESOLVED" ? "" : " (resolve it instead)"}. Its details and links can.</p>
+        {r.next_occurrence ? (
+          <div className="alert warn" role="alert" data-testid="details-not-copied">
+            The next one (due {r.next_occurrence.due_date}) already exists: this change isn't copied to it.{" "}
+            <Link to="/notifications?view=upcoming">Update it under Upcoming</Link> if it needs the same change.
+          </div>
+        ) : null}
+        <Field label="Details (optional)"><textarea rows={3} maxLength={2000} value={details} onChange={(e) => setDetails(e.target.value)} /></Field>
+        <LinkToFields linkType={linkType} linkId={linkId} opts={opts}
+          onType={(t) => { setLinkType(t); setLinkId(""); }} onId={setLinkId} />
+        <WebLinksEditor value={links} onChange={setLinks} />
         <div className="actions"><button type="button" onClick={onClose}>Cancel</button><button className="primary" type="submit">Save</button></div>
       </GuardedForm>
     </Modal>
@@ -310,15 +376,20 @@ function ReminderForm({ current, onClose, onSaved }: { current: any; onClose: ()
 export function DashboardNotifications() {
   const [items, setItems] = useState<any[]>([]);
   const [resolving, setResolving] = useState<any>(null);
+  const [editTasks, setEditTasks] = useState<any>(null);       // 2.7.0 (#627): the same ⋯ actions as All reminders
+  const [editDetails, setEditDetails] = useState<any>(null);
   const load = () => api.get("/api/reminders?view=due").then(setItems, () => undefined);
   useEffect(() => { load(); }, []);
+  const changed = () => { load(); window.dispatchEvent(new Event(REMINDERS_CHANGED)); };
   if (!items.length) return null;
   return (
     <section className="card" aria-labelledby="dash-notif-h">
       <div className="charts-head"><h2 id="dash-notif-h">Notifications ({items.length})</h2><Link to="/notifications">All reminders</Link></div>
       <ul className="reminders">{items.map((r) => <ReminderItem key={r.id} r={r} onResolve={setResolving} collapsible
-        onChanged={() => { load(); window.dispatchEvent(new Event(REMINDERS_CHANGED)); }} />)}</ul>
-      {resolving ? <ResolveDialog r={resolving} onClose={() => setResolving(null)} onDone={() => { setResolving(null); load(); window.dispatchEvent(new Event(REMINDERS_CHANGED)); }} /> : null}
+        onEditTasks={setEditTasks} onEditDetails={setEditDetails} onChanged={changed} />)}</ul>
+      {resolving ? <ResolveDialog r={resolving} onClose={() => setResolving(null)} onDone={() => { setResolving(null); changed(); }} /> : null}
+      {editTasks ? <TasksDialog r={editTasks} onClose={() => setEditTasks(null)} onSaved={() => { setEditTasks(null); changed(); }} /> : null}
+      {editDetails ? <DetailsDialog r={editDetails} onClose={() => setEditDetails(null)} onSaved={() => { setEditDetails(null); changed(); }} /> : null}
     </section>
   );
 }

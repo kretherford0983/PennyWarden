@@ -195,6 +195,23 @@ snapshot (audited before/after) and copied unchanged by `_create_next`. Rules:
   audited; schemes refused; limits; copied to the next occurrence; personal stays private). E2E *#625* (typed link with
   punctuation left out, `javascript:` stays text, the Links list, target and rel).
 
+**2.7.0 — editing a shown or resolved reminder's details and links (#627, decided with Kyle 2026-12-07/11).**
+`PUT /api/reminders/{id}/details` (`ReminderDetailsIn`: details, link_type/link_id, web_links - a full replace of those
+three) by whoever may edit the reminder (`_can_edit`: owner / `reminder.org_manage`) in any state; audited
+REMINDER_UPDATED with `edited_while` (UPCOMING / DUE / RESOLVED). `out()` adds `can_edit_details` (Due or resolved;
+Upcoming uses the full edit) and, on a resolved reminder whose next occurrence exists, `next_occurrence` {id,
+due_date}. Rules:
+- **BR-REM-EDIT-001** changes CR-036's "edit/delete only before the show date": the required fields (title, due date,
+  show-days-before, scope, repeat) and delete stay locked once shown (`REMINDER_DUE`); Details, the item link and web
+  links can be changed while Due and after resolving. Resolution fields (note, #594 link) are unchanged by this.
+- **BR-REM-EDIT-002** added while Due → copied to the next occurrence by `_create_next`; changed after resolving → not
+  copied: the dialog warns, naming the next one's due date, with a link to *Upcoming* (`/notifications?view=upcoming`).
+- **BR-REM-EDIT-003** the Dashboard's Notifications list has the same ⋯ actions as All reminders (Kyle, 2026-12-11):
+  steps (`TasksDialog`) and details (`DetailsDialog`), refreshing in place.
+- ACs **AC-REM-EDIT-001..004** in `tests/test_v270_reminder_edit_details.py` (Due edit, full edit/delete still 409,
+  checks; who may edit; resolved + next not changed; carried forward while Due). E2E *#627* (from the dashboard;
+  steps there; resolved warning; next carries it).
+
 **2.6.0 — module sections in the Audit and Close reports (#609, decided with Kyle 2026-11-26).**
 `services/report_modules.py` builds the Invoices and Donations sections; `reports.build_audit_report` adds them after
 the events (order: Events, Invoices, Donations, then the signature page). New rules (spec docs unchanged):
