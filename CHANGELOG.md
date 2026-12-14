@@ -6,6 +6,13 @@ Versions are `Breaking.Major.Minor` from 1.6.0 (docs/branching.md).
 The monthly dependency update, React 19 and TypeScript 7, and reminder improvements: web links, editing after
 resolving, attachments when resolving, and a repeating reminder's budget link following into the next Fiscal Year.
 
+### Reminders
+- **A repeating reminder's budget or Fiscal Year link follows the years** (#626). Each new occurrence links to the
+  budget that continues the linked one in the occurrence's Fiscal Year (Historic Budget Traceability), even when it was
+  renumbered or renamed, and a Fiscal Year link moves to that year. If that year isn't created yet, the link moves when
+  it is; if no budget in it continues the linked one, the reminder shows a warning until one does. Each move is in the
+  audit log.
+
 ### Dependencies
 - **Web page:** React 18.3.1 → 19.3.1, React DOM 18.3.1 → 19.3.1 (#598). `THIRD-PARTY-NOTICES.txt` is
   regenerated.

@@ -40,6 +40,13 @@ export function ReminderItem({ r, onResolve, onReopen, onEdit, onDelete, onEditT
           {r.link ? <> · <Link to={r.link.url}>{r.link.label}</Link></> : null}
           {r.repeat_label ? <> · <span data-testid="reminder-repeat">{r.repeat_label}</span></> : null}
         </div>
+        {/* 2.7.0 (#626): the link of a repeating reminder follows into its due date's Fiscal Year */}
+        {r.link_notice ? (
+          <div className={r.link_notice.level === "warning" ? "warn-text" : "muted"} data-testid="reminder-link-notice"
+               role={r.link_notice.level === "warning" ? "alert" : undefined}>
+            {r.link_notice.level === "warning" ? "⚠ " : ""}{r.link_notice.text}
+          </div>
+        ) : null}
         {r.details && !shut ? <div className="pre-wrap">{r.details}</div> : null}
         <TaskList r={r} onChanged={onChanged} collapsed={shut} />{/* 2.4.0 (#551) */}
         {r.state === "RESOLVED" ? <div className="muted">Resolved {String(r.resolved_at).slice(0, 10)} by {r.resolved_by || "?"}{r.resolution_note ? ` — ${r.resolution_note}` : ""}</div> : null}

@@ -312,6 +312,10 @@ def _set_links(db: Session, ctx, b: Budget, data, fields) -> None:
         return
     if "continues_budget_id" in fields:
         _set_continues(db, b, data.continues_budget_id)
+        if b.continues_budget_id is not None:
+            db.flush()
+            from . import reminders as rsvc
+            rsvc.relink_open(db, ctx)   # 2.7.0 (#626): repeating reminders' budget links follow the new link
     if "continues_former_budget_id" in fields and not data.continues_former_budget_id \
             and not getattr(data, "continues_budget_id", None):
         b.continues_former_budget_id = None
