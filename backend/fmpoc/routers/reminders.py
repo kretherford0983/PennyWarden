@@ -18,7 +18,7 @@ viewer = require("reminder.view")
 
 
 @router.get("")
-def list_reminders(view: Literal["due", "upcoming", "resolved"] = "due", db: Session = Depends(get_db),
+def list_reminders(view: Literal["due", "soon", "upcoming", "resolved"] = "due", db: Session = Depends(get_db),
                    ctx: Ctx = Depends(viewer)):
     return svc.listing(db, ctx, view)
 

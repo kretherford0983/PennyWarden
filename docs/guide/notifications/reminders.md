@@ -1,7 +1,21 @@
 ![Notifications](../img/notifications.png)
 
-The **bell** shows how many reminders are due; click it for **Notifications** (*Due*, *Upcoming*, *Resolved*). Due
-reminders also appear on the Dashboard.
+The **bell** shows how many reminders are due; click it for **Notifications**. Due reminders also appear on the
+Dashboard. The tabs (2.7.0):
+
+- **Due**: shown now, until resolved.
+- **Upcoming**: not Due yet, but will be within the months you chose under **My account → Reminders → Show upcoming
+  reminders** (1–12). Counted back from the day a reminder is shown: one due 15 December and shown 14 days before
+  (1 December), with 2 months chosen, is under Upcoming from 1 October. **Off** (the default) hides this tab, and you
+  see a reminder only once it's Due.
+- **Scheduled**: further out (Budget Managers, and your own personal reminders). Called *Upcoming* before 2.7.0.
+- **Resolved**: done.
+
+The tab never changes who can change a reminder: Budget Managers edit organization reminders in Upcoming and Scheduled
+alike, and everything is editable until it's Due. **Register Users** see organization reminders in their own Upcoming
+window, read-only. **Budget Users and Auditors** see Due organization reminders and Resolved ones (note, what resolved
+it, attachments), read-only. Personal reminders are only ever seen by their owner. See also
+**Users → Roles and responsibilities**.
 
 1. **New reminder** (Budget Managers and Register Users).
 2. Enter what, the due date, how many days before to show it, details and an optional link to a Fiscal Year, budget or
@@ -40,14 +54,14 @@ link you chose.
 
 **Changing a reminder that's shown** (2.7.0). Before a reminder is shown, **Edit** changes everything. Once it's shown
 (Due) or resolved, its title, due date, show-days-before and repeat stay as they are (resolve it instead, or change
-the next one under *Upcoming*), but its **details, its link and its web links** can still be changed: **⋯ → Edit
+the next one under *Scheduled*), but its **details, its link and its web links** can still be changed: **⋯ → Edit
 details and links…**. Use it to note what was missing when you found it — a contact, an instruction, a link. On a
 repeating reminder:
 
 - while it's **Due**, what you add is copied to the next occurrence when it's resolved, so it's fixed for every later
   one;
 - once it's **resolved**, the next occurrence already exists and **isn't changed**. The dialog says so; update that one
-  under *Upcoming* if it needs the same change.
+  under *Scheduled* (or *Upcoming*) if it needs the same change.
 
 Who can: the owner of a personal reminder, and Budget Managers for organization reminders. Each change is in the audit
 log. The **Dashboard**'s Notifications list has the same **⋯** actions as this page: *Edit details and links…*,

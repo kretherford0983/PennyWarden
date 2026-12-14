@@ -9,7 +9,7 @@ import { PasswordChecklist, PasswordFieldsWithChecklist } from "../PasswordCheck
 import { setNameOrder } from "../names";
 
 export default function Account({ updates = null }: { updates?: UpdateStatus | null }) {
-  const { me, setTheme } = useMe();
+  const { me, setTheme, can, patchMe } = useMe();
   const [f, setF] = useState({ current_password: "", new_password: "", new_password_confirmation: "" });
   const [err, setErr] = useState<unknown>(null);
   const [ok, setOk] = useState(false);
@@ -33,6 +33,11 @@ export default function Account({ updates = null }: { updates?: UpdateStatus | n
   const changeNameOrder = async (v: string) => {
     await api.put("/api/me/preferences", { name_order: v });
     setNameOrder(v); setNameOrderValue(v);
+  };
+  // 2.7.0 (#641): how far ahead the Upcoming reminders tab looks (0 = off: the tab is hidden)
+  const changeSoon = async (n: number) => {
+    await api.put("/api/me/preferences", { reminder_soon_months: n });
+    patchMe({ reminder_soon_months: n });
   };
   const theme = async (t: "light" | "dark") => {
     await api.put("/api/me/preferences", { theme: t });
@@ -65,6 +70,17 @@ export default function Account({ updates = null }: { updates?: UpdateStatus | n
           </select>
         </Field>
       </section>
+      {can("reminder.view") ? (
+        <section className="card">
+          <h2>Reminders</h2>
+          <Field label="Show upcoming reminders" hint="Reminders that aren't Due yet but will be within this many months appear under Upcoming on Notifications. Off: you see a reminder only once it's Due.">
+            <select aria-label="Show upcoming reminders" value={me.reminder_soon_months || 0} onChange={(e) => changeSoon(Number(e.target.value))}>
+              <option value={0}>Off — only when they're due</option>
+              {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n} month{n === 1 ? "" : "s"} ahead</option>)}
+            </select>
+          </Field>
+        </section>
+      ) : null}
       <GuardedForm className="card" onSubmit={submit}>
         <h2>Change password</h2>
         <ErrorBox error={err} />

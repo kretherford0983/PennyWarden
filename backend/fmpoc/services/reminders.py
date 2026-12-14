@@ -50,6 +50,18 @@ def is_due(r: Reminder, day: dt.date | None = None) -> bool:
     return show_date(r) <= (day or today())
 
 
+def soon_months(ctx) -> int:
+    return int(getattr(ctx.user, "reminder_soon_months", 0) or 0)
+
+
+def is_soon(r: Reminder, months: int, day: dt.date | None = None) -> bool:
+    """BR-REM-SOON-002 (#641): not yet Due, and its show date is within `months` months of today - counted back from
+    the show date with month ends clamped (show 2027-03-31, 1 month -> from 2027-02-28). 0 months = never."""
+    if months <= 0 or r.resolved_at is not None or is_due(r, day):
+        return False
+    return add_interval(show_date(r), "MONTH", -months) <= (day or today())
+
+
 UNIT_WORDS = {"DAY": "day", "WEEK": "week", "MONTH": "month", "YEAR": "year"}
 
 
@@ -129,10 +141,11 @@ def can_see(ctx, r: Reminder, day: dt.date | None = None) -> bool:
     if r.scope == "PERSONAL":
         return r.owner_user_id == ctx.user.id
     if ctx.has("reminder.org_manage"):
-        return True  # Budget Managers: upcoming, due and resolved
-    if ctx.has("reminder.org_resolve"):
-        return is_due(r, day)  # Register Users: due and resolved
-    return is_due(r, day) and r.resolved_at is None  # Budget Users, Auditors: due and not yet cleared
+        return True  # Budget Managers: scheduled, upcoming, due and resolved
+    if ctx.has("reminder.org_resolve"):  # Register Users: due and resolved, and near-term in their window (#641)
+        return is_due(r, day) or is_soon(r, soon_months(ctx), day)
+    # Budget Users, Auditors: due, and resolved (2.7.0, #641 decision 8) - never upcoming or scheduled
+    return is_due(r, day) or r.resolved_at is not None
 
 
 def out(db: Session, ctx, r: Reminder, users: dict[int, str] | None = None) -> dict:
@@ -141,7 +154,8 @@ def out(db: Session, ctx, r: Reminder, users: dict[int, str] | None = None) -> d
         return (users or {}).get(uid) or getattr(db.get(User, uid), "username", None)
 
     due = is_due(r, day)
-    state = "RESOLVED" if r.resolved_at else ("DUE" if due else "UPCOMING")
+    # 2.7.0 (#641): SOON = the near-term Upcoming tab; UPCOMING = not yet in the window (shown as "Scheduled")
+    state = "RESOLVED" if r.resolved_at else ("DUE" if due else ("SOON" if is_soon(r, soon_months(ctx), day) else "UPCOMING"))
     nxt = next_due(r)
     return {**snapshot(r), "state": state, "show_date": show_date(r).isoformat(),
             "repeat_label": repeat_label(r), "next_due": nxt.isoformat() if nxt else None,
@@ -154,7 +168,7 @@ def out(db: Session, ctx, r: Reminder, users: dict[int, str] | None = None) -> d
             "resolved_by": name(r.resolved_by_user_id) if r.resolved_by_user_id else None,
             "can_resolve": state == "DUE" and _can_resolve(ctx, r),
             "can_reopen": state == "RESOLVED" and _can_resolve(ctx, r),
-            "can_edit": state == "UPCOMING" and _can_edit(ctx, r),
+            "can_edit": state in ("UPCOMING", "SOON") and _can_edit(ctx, r),
             # 2.4.0 (#551): the checklist; ticking while shown, task edits until resolved
             "tasks": tasks_svc.tasks_out(db, ctx, r, name),
             "steps": len(tasks_svc.steps(r)),
@@ -163,7 +177,7 @@ def out(db: Session, ctx, r: Reminder, users: dict[int, str] | None = None) -> d
             "can_untick": state in ("DUE", "RESOLVED") and _can_resolve(ctx, r),
             "can_edit_tasks": state != "RESOLVED" and _can_edit(ctx, r),
             # 2.7.0 (#627): Details, the link and web links stay editable while Due and after resolving
-            "can_edit_details": state != "UPCOMING" and _can_edit(ctx, r),
+            "can_edit_details": state in ("DUE", "RESOLVED") and _can_edit(ctx, r),
             "next_occurrence": _next_brief(db, r) if state == "RESOLVED" and _can_edit(ctx, r) else None,
             # 2.7.0 (#628): what was done - added when resolving or later, by whoever may resolve it
             "attachments": attachments_out(db, ctx, r),
@@ -179,7 +193,8 @@ def _visible(db: Session, ctx) -> list[Reminder]:
 def listing(db: Session, ctx, view: str) -> list[dict]:
     users = {u.id: u.username for u in db.scalars(select(User).where(User.workspace_id == ctx.workspace_id))}
     items = [out(db, ctx, r, users) for r in _visible(db, ctx)]
-    want = {"due": "DUE", "upcoming": "UPCOMING", "resolved": "RESOLVED"}[view]
+    # 2.7.0 (#641): soon = the near-term Upcoming tab (empty at 0 months); upcoming = Scheduled
+    want = {"due": "DUE", "soon": "SOON", "upcoming": "UPCOMING", "resolved": "RESOLVED"}[view]
     items = [i for i in items if i["state"] == want]
     if view == "resolved":
         items.sort(key=lambda i: i["resolved_at"], reverse=True)
