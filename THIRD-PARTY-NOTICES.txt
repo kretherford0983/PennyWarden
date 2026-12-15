@@ -40,7 +40,7 @@ Python packages (server):
   pydantic 2.14.4 - MIT
   pydantic_core 2.50.5 - MIT
   PyOTP 2.12.4 - MIT
-  pypdf 7.2.0 - BSD-3-Clause
+  pypdf 7.3.1 - BSD-3-Clause
   pypdfium2 5.15.2 - BSD-3-Clause, Apache-2.0, dependency licenses
   python-docx 1.2.0 - MIT License
   python-multipart 0.0.34 - Apache-2.0
@@ -3193,7 +3193,7 @@ THE SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 
-pypdf 7.2.0
+pypdf 7.3.1
 License: BSD-3-Clause
 Source: https://github.com/py-pdf/pypdf
 
