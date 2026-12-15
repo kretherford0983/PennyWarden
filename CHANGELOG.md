@@ -24,6 +24,17 @@ resolving, attachments when resolving, and a repeating reminder's budget link fo
 - **Attachments when resolving a reminder** (#628): the filed form, a confirmation, a receipt (PDF, JPG or PNG, 5 MB
   each), in the Resolve dialog or added later. Kept with the reminder only: not in any report and not copied to the
   next occurrence.
+- **See reminders coming up** (#641). Under **My account → Reminders**, choose how many months ahead (1–12) to show
+  reminders that aren't Due yet: they appear on a new **Upcoming** tab. The tab for further-out reminders is now called
+  **Scheduled**. Off (the default) hides Upcoming. Register Users see organization reminders in their own Upcoming
+  window, read-only; Budget Users and Auditors now also see resolved organization reminders. Editing still depends on
+  the role, not the tab.
+- **Resolved reminders by date** (#644): the Resolved tab shows the last 3 months, and **Resolved in** switches to the
+  last 6 or 9 months, a Fiscal Year (this, last, the year before) or All.
+
+### Demo
+- **A demo reset that fails now says so** on the page instead of reloading as if it had worked (#243). The end-to-end
+  test of the demo now waits for the reset to finish and reports the demo server's log if signing in fails.
 
 ### Dependencies
 - **Web page:** React 18.3.1 → 19.3.1, React DOM 18.3.1 → 19.3.1 (#598). `THIRD-PARTY-NOTICES.txt` is

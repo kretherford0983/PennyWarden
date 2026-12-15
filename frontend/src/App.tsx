@@ -66,6 +66,7 @@ export interface Me {
   modules?: { fundraisers?: boolean; checks?: boolean; donations?: boolean; invoices?: boolean };   // 2.4.0 (#251): invoices
   email_ready?: boolean;   // 2.4.0 (#539): the mail server is set up and on
   fundraiser_series_sort?: "asc" | "desc"; // 2.2.0 (#351): Fundraiser series years (default newest first)
+  reminder_soon_months?: number; // 2.7.0 (#641): 0 = off
   name_order?: string;   // 2.2.0 (#316) // v1.6.0 CR-033; 2.0.0 (#156) Check Printing; 2.1.0 (#312) Donations
   mfa_pending?: "VERIFY" | "ENROLL" | "PASSWORD" | "QUESTIONS" | null; // v1.4.1 CR-018; 1.8.0 (#113) setup steps
   sign_in_notices?: { kind: string; message: string }[]; // 1.8.0 (#113)

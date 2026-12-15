@@ -144,6 +144,18 @@ User, so they also have those columns' ticks.
 Menus and buttons only show what your roles allow. PennyWarden also checks every action on the server, so a hidden
 button is never the only protection.
 
+## Reminders: who sees what
+
+| | Due | Upcoming | Scheduled | Resolved |
+|---|---|---|---|---|
+| **Budget Managers** (organization reminders) | ✓ resolve | ✓ edit | ✓ edit | ✓ |
+| **Register Users** (organization reminders) | ✓ resolve | ✓ look | | ✓ |
+| **Budget Users, Auditors** (organization reminders) | ✓ look | | | ✓ look |
+| **Anyone, their own personal reminders** | ✓ resolve | ✓ edit | ✓ edit | ✓ |
+
+**Upcoming** appears only for people who turned it on under **My account → Reminders** (how many months ahead).
+Which tab a reminder is in never changes who can edit it: the role decides. See **Notifications → Reminders**.
+
 ## Optional modules
 
 An Administrator turns each module on under System/About. Its screens appear only then, for the roles below:

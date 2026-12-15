@@ -1,7 +1,7 @@
 // E2E UI verification (AC-INIT-*, AC-UI-THEME-*, AC-FY-VIS-*, AC-SEC-005/011, AC-AUTH-SELF-001, AC-REG-001).
 import { spawn, spawnSync } from "node:child_process";
 import { createHmac } from "node:crypto";
-import { existsSync, mkdtempSync, readdirSync } from "node:fs";
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
@@ -1610,9 +1610,24 @@ test("#243: the published demo - built by the script, restored on a new install,
   const bundle = process.env.FM_BUNDLE;
   const dataDir = mkdtempSync(join(tmpdir(), "fm-demo-install-"));
   const args = ["--no-browser", "--port", String(port), "--data-dir", dataDir];
-  const child = spawn(bundle || py, bundle ? args : ["-m", "fmpoc", ...args], { cwd: join(root, "backend"), stdio: "ignore" });
+  // 2.7.0 (#243 hardening): the demo server's own log, added to any failure below so it explains itself
+  const logFile = join(dataDir, "demo-server.log");
+  const logFd = openSync(logFile, "a");
+  const child = spawn(bundle || py, bundle ? args : ["-m", "fmpoc", ...args], { cwd: join(root, "backend"), stdio: ["ignore", logFd, logFd] });
+  const base = `http://127.0.0.1:${port}`;
+  const logTail = () => { try { return readFileSync(logFile, "utf-8").split("\n").slice(-40).join("\n"); } catch { return "(no log)"; } };
+  // signs in and waits for the app - or for the sign-in page's error, reported with the server log
+  const signIn = async (password: string) => {
+    await expect(page.getByLabel("Username")).toBeEditable();
+    await page.getByLabel("Username").fill("demo-register");
+    await page.getByLabel("Password").fill(password);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    const nav = page.getByRole("navigation", { name: "Main navigation" });
+    const problem = page.getByRole("alert");
+    await expect(nav.or(problem).first()).toBeVisible({ timeout: 30_000 });
+    if (!(await nav.isVisible())) throw new Error(`sign-in failed: ${await problem.first().innerText()}\n--- demo server log ---\n${logTail()}`);
+  };
   try {
-    const base = `http://127.0.0.1:${port}`;
     for (let i = 0; i < 120; i++) {
       try { if ((await fetch(`${base}/api/health`)).ok) break; } catch { /* starting */ }
       await new Promise((r) => setTimeout(r, 250));
@@ -1626,10 +1641,7 @@ test("#243: the published demo - built by the script, restored on a new install,
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId("demo-banner")).toContainText("DEMO");
     // the published sign-in, then a change the next reset undoes
-    await page.getByLabel("Username").fill("demo-register");
-    await page.getByLabel("Password").fill("Demo-PennyWarden-2026");
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible({ timeout: 20_000 });
+    await signIn("Demo-PennyWarden-2026");
     await expect(page.getByTestId("demo-banner")).toBeVisible();
     await expect(page.getByTestId("demo-banner").getByRole("button", { name: "Remove the demo and start fresh" })).toHaveCount(0);
     await page.screenshot({ path: "e2e-screenshots/light-demo.png", fullPage: true });
@@ -1640,6 +1652,7 @@ test("#243: the published demo - built by the script, restored on a new install,
     await page.getByRole("button", { name: "Change password" }).click();
     await expect(page.getByText("Password changed.")).toBeVisible();
     await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();   // signed out before the reset starts
     // Reset demo data from the sign-in page: the published password works again
     const banner = page.getByTestId("demo-banner");
     await banner.getByRole("button", { name: "Reset demo data" }).click();
@@ -1647,12 +1660,15 @@ test("#243: the published demo - built by the script, restored on a new install,
     await expect(banner.getByRole("button", { name: "Resetting…" })).toBeVisible();
     await expect(banner.getByRole("button", { name: "Reset demo data" })).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible({ timeout: 30_000 });
-    await page.getByLabel("Username").fill("demo-register");
-    await page.getByLabel("Password").fill("Demo-PennyWarden-2026");
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible({ timeout: 20_000 });
+    // the server has finished the swap (not paused, and it didn't fail) before signing in
+    await expect.poll(async () => {
+      const st = await (await fetch(`${base}/api/system/status`)).json();
+      return st.maintenance ? "paused" : st.demo_reset_failed ? `reset failed\n${logTail()}` : "ready";
+    }, { timeout: 30_000 }).toBe("ready");
+    await signIn("Demo-PennyWarden-2026");
   } finally {
     child.kill();
+    closeSync(logFd);
   }
 });
 
@@ -2643,7 +2659,7 @@ test("CR-036: organization and personal reminders - bell, dashboard, resolve wit
   await dlg.getByLabel("Reminder", { exact: true }).fill("Renew my token");
   await dlg.getByLabel("Due date").fill(`${Number(today.slice(0, 4)) + 1}-01-15`);
   await dlg.getByRole("button", { name: "Save" }).click();
-  await page.getByRole("tab", { name: "Upcoming" }).click();
+  await page.getByRole("tab", { name: "Scheduled" }).click();
   await expect(page.getByTestId("reminder")).toContainText("Renew my token");
   await expect(page.getByRole("button", { name: "Edit Renew my token" })).toBeVisible();
   await expect(page.getByTestId("bell-count")).toHaveText("1");
@@ -2711,7 +2727,7 @@ test("1.6.7: a recurring organization reminder creates its next occurrence when 
   await expect(dlg).toContainText("The next one will be due");
   await dlg.getByRole("button", { name: "Mark as resolved" }).click();
   await expect(item).toHaveCount(0);
-  await page.getByRole("tab", { name: "Upcoming" }).click();
+  await page.getByRole("tab", { name: "Scheduled" }).click();
   await expect(item).toHaveCount(1);
   await expect(item.getByTestId("reminder-repeat")).toHaveText("Repeats every 3 months");
   await page.screenshot({ path: "e2e-screenshots/light-reminder-repeat-upcoming.png" });
@@ -2796,7 +2812,7 @@ test("#627: a due reminder's details and links from the dashboard ⋯ menu; step
   await expect(dlg.getByTestId("details-not-copied")).toContainText("isn't copied");
   await dlg.getByRole("button", { name: "Cancel" }).click();
   // the next occurrence (copied when resolved) carries what was added while due
-  await page.getByRole("tab", { name: "Upcoming" }).click();
+  await page.getByRole("tab", { name: "Scheduled" }).click();
   const nxt = page.getByTestId("reminder").filter({ hasText: "Renew the insurance" });
   await expect(nxt).toContainText("Agent: Pat");
   page.once("dialog", (d) => d.accept());
@@ -2837,6 +2853,66 @@ test("#628: attachments added in the Resolve dialog and later; opened from the r
   page.once("dialog", (d) => d.accept());
   await item.getByRole("button", { name: "Remove filed-form.pdf" }).click();
   await expect(item.getByTestId("reminder-attachments")).not.toContainText("filed-form.pdf");
+  await logout(page);
+});
+
+// ---------------------------------------------------------------- 2.7.0 (#641): Upcoming window, Scheduled
+test("#641: My account's Upcoming window adds the Upcoming tab; Off hides it; further-out reminders are Scheduled", async ({ page }) => {
+  const d = new Date(); d.setDate(d.getDate() + 40);
+  const due = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  await login(page, "bm1");
+  await page.getByRole("link", { name: /Notifications/ }).click();
+  await expect(page.getByRole("tab", { name: "Upcoming" })).toHaveCount(0);           // Off by default
+  await page.getByRole("button", { name: "New reminder" }).click();
+  const dlg = page.getByRole("dialog", { name: "New reminder" });
+  await dlg.getByRole("combobox").first().selectOption("ORGANIZATION");
+  await dlg.getByLabel("Reminder", { exact: true }).fill("Order next year's checks");
+  await dlg.getByLabel("Due date").fill(due);
+  await dlg.getByLabel("Show days before").fill("0");
+  await dlg.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("tab", { name: "Scheduled" }).click();
+  const item = page.getByTestId("reminder").filter({ hasText: "Order next year's checks" });
+  await expect(item).toBeVisible();
+  // two months ahead: it moves to Upcoming, still fully editable
+  await page.goto("/account");
+  // wait for the setting to be saved before leaving the page (navigating could cancel the request)
+  await Promise.all([page.waitForResponse((r) => r.url().endsWith("/api/me/preferences") && r.ok()),
+                     page.getByLabel("Show upcoming reminders").selectOption("2")]);
+  await page.goto("/notifications");
+  await page.getByRole("tab", { name: "Upcoming" }).click();
+  await expect(item).toBeVisible();
+  await expect(item.getByRole("button", { name: /Edit/ }).or(item.getByRole("button", { name: /More actions|⋯/ })).first()).toBeVisible();
+  await page.getByRole("tab", { name: "Scheduled" }).click();
+  await expect(item).toHaveCount(0);
+  // Off again: the tab is hidden, the reminder is Scheduled
+  await page.goto("/account");
+  // wait for the setting to be saved before leaving the page (navigating could cancel the request)
+  await Promise.all([page.waitForResponse((r) => r.url().endsWith("/api/me/preferences") && r.ok()),
+                     page.getByLabel("Show upcoming reminders").selectOption("0")]);
+  await page.goto("/notifications");
+  await expect(page.getByRole("tab", { name: "Upcoming" })).toHaveCount(0);
+  await page.getByRole("tab", { name: "Scheduled" }).click();
+  page.once("dialog", (x) => x.accept());
+  await rowAction(page, "Order next year's checks", "Delete");
+  await expect(item).toHaveCount(0);
+  await logout(page);
+});
+
+// ---------------------------------------------------------------- 2.7.0 (#644): Resolved date filter
+test("#644: the Resolved tab opens at the last 3 months, offers Fiscal Years and All, and isn't remembered", async ({ page }) => {
+  await login(page, "bm1");
+  await page.getByRole("link", { name: /Notifications/ }).click();
+  await page.getByRole("tab", { name: "Resolved" }).click();
+  const pick = page.getByLabel("Resolved in");
+  await expect(pick).toHaveValue("3m");
+  await expect(pick.locator("option")).toContainText(["Last 3 months", "Last 6 months", "Last 9 months"]);
+  await expect(pick.locator("option").last()).toHaveText("All");
+  await expect(page.getByTestId("reminder").filter({ hasText: "File the annual form" })).toBeVisible();   // resolved today (#628)
+  await pick.selectOption("all");
+  await expect(page.getByTestId("reminder").filter({ hasText: "File the annual form" })).toBeVisible();
+  await page.reload();
+  await page.getByRole("tab", { name: "Resolved" }).click();
+  await expect(page.getByLabel("Resolved in")).toHaveValue("3m");
   await logout(page);
 });
 

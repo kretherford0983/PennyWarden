@@ -230,6 +230,36 @@ never serve one. The file checks are shared (`attachments.check_file`); identica
   type 415, served only through the reminder, remove kept + audited; who adds and sees, personal private; not copied,
   kept when reopened). E2E *#628* (Resolve dialog, add later, open, remove).
 
+**2.7.0 — the Upcoming window and Scheduled (#641, decided with Kyle 2026-12-11).** Migration
+`0094_user_reminder_soon_months`: `app_user.reminder_soon_months` (0-12, default 0), set by `PUT /api/me/preferences`
+(not audited, like the other display preferences) and returned by `/api/auth/me`. `reminders.is_soon(r, months, day)`;
+`out()` state `SOON` (near-term, the **Upcoming** tab, `view=soon`) next to `UPCOMING` (**Scheduled**, `view=upcoming`
+- the API name is kept). Rules:
+- **BR-REM-SOON-001** the setting, per user, 0-12 months; 0 hides the Upcoming tab (`view=soon` is empty).
+- **BR-REM-SOON-002** the window counts back from the show date (`add_interval(show, MONTH, -n)`, month ends clamped);
+  Due, Upcoming and Scheduled never overlap.
+- **BR-REM-SOON-003** `can_see` (changes CR-036): Register Users also see organization reminders in their own window;
+  **BR-REM-SOON-007** Budget Users and Auditors also see resolved organization reminders (#641 decision 8; #643 will
+  narrow Budget Users to Everyone/their role). Personal reminders stay their owner's.
+- **BR-REM-SOON-004** the bell, the dashboard and `due_count` stay Due only.
+- **BR-REM-SOON-005/006** editing follows the role, not the tab: full edit/delete in Upcoming and Scheduled for whoever
+  may edit; the partial lock starts at Due (#627). Register Users stay read-only on organization reminders.
+- Tabs on Notifications: Due · Upcoming (window set) · Scheduled (`reminder.personal` or `reminder.org_manage`) ·
+  Resolved. Setting under My account → Reminders.
+- ACs **AC-REM-SOON-001..007** in `tests/test_v270_reminder_upcoming_window.py` (the example dates; month-end clamp;
+  0 = today's lists; Register Users read-only, never Scheduled; Budget Users/Auditors: Resolved only extra, personal
+  private; full edit until Due; bell unchanged). `test_v163` updated for decision 8. E2E *#641*; the *Upcoming* tab
+  clicks of older E2E tests now click *Scheduled*.
+
+**2.7.0 — the Resolved date filter (#644, decided with Kyle 2026-12-11).** `GET /api/reminders?view=resolved&range=`
+(`3m` default, `6m`, `9m`, `fy_this`, `fy_last`, `fy_2`, `all`; ignored by the other views) filters on the server by
+the resolved date in the server's local date (CR-036); `GET /api/reminders/resolved-ranges` gives the choices with
+labels and dates for the page.
+- **BR-REM-RES-001** Last 3/6/9 months count back from today (month ends clamped); the tab always opens at 3 months.
+- **BR-REM-RES-002** the year choices are the organization's Fiscal Years (the one containing today, and the two
+  before it), labelled with their names; one that isn't in PennyWarden isn't offered (422 if asked for).
+- ACs **AC-REM-RES-001..003** in `tests/test_v270_reminder_resolved_filter.py`; E2E *#644*.
+
 **2.6.0 — module sections in the Audit and Close reports (#609, decided with Kyle 2026-11-26).**
 `services/report_modules.py` builds the Invoices and Donations sections; `reports.build_audit_report` adds them after
 the events (order: Events, Invoices, Donations, then the signature page). New rules (spec docs unchanged):

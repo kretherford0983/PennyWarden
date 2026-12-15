@@ -113,6 +113,8 @@ class User(Base):
     name_order: Mapped[str | None] = mapped_column(String(12), nullable=True)
     # 2.2.0 (#351): Fundraiser series years - None (newest first) or "asc"
     fundraiser_series_sort: Mapped[str | None] = mapped_column(String(4), nullable=True)
+    # 2.7.0 (#641): near-term reminders shown this many months before their show date (0 = off, tab hidden)
+    reminder_soon_months: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     # 2.3.0 (#375): the Reports screen's recently run (last 5) and each report's last options - JSON, parameters only
     report_prefs: Mapped[str | None] = mapped_column(Text, nullable=True)
     password_changed_at: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
