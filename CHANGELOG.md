@@ -2,7 +2,18 @@
 
 Versions are `Breaking.Major.Minor` from 1.6.0 (docs/branching.md).
 
-## 2.6.0 — unreleased
+## 2.6.1 — unreleased
+A security hotfix: pypdf 7.3.1.
+
+### Security
+- **GHSA-qhwx-25gm-r8w7** (no CVE assigned) in **pypdf**, fixed in **7.3.1**: a crafted PDF could make PennyWarden use
+  a lot of memory when its named destinations are read, as when an attached PDF is added to an Audit or Close report.
+  pypdf 7.3.1 also limits the work done on a PDF's /ToUnicode maps and outlines.
+
+### Dependencies
+- pypdf 7.2.0 → 7.3.1. `THIRD-PARTY-NOTICES.txt` updated.
+
+## 2.6.0 — 2026-12-11
 Invoices and donations in the Audit and Close reports, a Roles and responsibilities page in the user guide, the
 monthly dependency update, and the email security fix first prepared as the 2.5.1 hotfix (2.5.1 was not released on
 its own).
