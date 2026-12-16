@@ -952,6 +952,8 @@ class ReminderIn(In):
     tasks: list[ReminderTaskIn] | None = Field(None, max_length=25)   # 2.4.0 (#551): the steps; None = leave as is
     objective: ReminderObjectiveIn | None = None                       # 2.4.0 (#551): None = leave as is
     web_links: list[ReminderWebLinkIn] | None = Field(None, max_length=10)   # 2.7.0 (#625): None = leave as is
+    # 2.7.0 (#643): one role or Everyone (None); organization reminders, set by Budget Managers
+    assigned_role: Literal["BUDGET_MANAGER", "REGISTER_USER", "BUDGET_USER", "AUDITOR"] | None = None
 
 
 class ReminderDetailsIn(In):                   # 2.7.0 (#627): the optional fields, editable while Due and after resolving

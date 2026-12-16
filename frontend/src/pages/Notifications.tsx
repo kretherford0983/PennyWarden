@@ -35,6 +35,8 @@ export function ReminderItem({ r, onResolve, onReopen, onEdit, onDelete, onEditT
           ) : null}
           <b>{r.title}</b>{" "}
           <span className={`pill ${r.scope === "ORGANIZATION" ? "pill-approved" : ""}`}>{r.scope === "ORGANIZATION" ? "Organization" : "Personal"}</span>
+          {/* 2.7.0 (#643): assigned to one role */}
+          {r.assigned_label ? <>{" "}<span className="pill" data-testid="reminder-assigned">For {r.assigned_label}</span></> : null}
           {r.overdue_days > 0 ? <span className="badge red">{r.overdue_days} day{r.overdue_days === 1 ? "" : "s"} overdue</span> : null}
         </div>
         <div className="muted">
@@ -121,10 +123,13 @@ export default function Notifications() {
   const canCreate = can("reminder.personal") || can("reminder.org_manage");
   // 2.7.0 (#644): the Resolved tab opens at the last 3 months; the choice isn't remembered
   const [range, setRange] = useState("3m");
+  // 2.7.0 (#643): Budget Managers' Due and Resolved show their own by default; the others are one choice away
+  const [who, setWho] = useState("mine");
+  const whoFilter = can("reminder.org_manage") && (view === "due" || view === "resolved");
   const [ranges, setRanges] = useState<{ key: string; label: string; from: string | null; to: string | null }[]>([]);
   useEffect(() => { if (view === "resolved" && !ranges.length) api.get("/api/reminders/resolved-ranges").then(setRanges, () => undefined); }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
-  const load = () => api.get(`/api/reminders?view=${view}${view === "resolved" ? `&range=${range}` : ""}`).then(setItems, setErr);
-  useEffect(() => { setItems(null); load(); }, [view, range]); // eslint-disable-line react-hooks/exhaustive-deps
+  const load = () => api.get(`/api/reminders?view=${view}${view === "resolved" ? `&range=${range}` : ""}${whoFilter ? `&who=${who}` : ""}`).then(setItems, setErr);
+  useEffect(() => { setItems(null); load(); }, [view, range, who]); // eslint-disable-line react-hooks/exhaustive-deps
   const changed = () => { load(); window.dispatchEvent(new Event(REMINDERS_CHANGED)); };
   const act = async (fn: () => Promise<any>) => {
     setErr(null);
@@ -147,6 +152,15 @@ export default function Notifications() {
           </button>
         ))}
       </div>
+      {whoFilter ? (
+        <Field label="Show">
+          <select aria-label="Show" value={who} onChange={(e) => setWho(e.target.value)}>
+            <option value="mine">Mine (Everyone and Budget Managers)</option>
+            <option value="others">Assigned to others</option>
+            <option value="all">All</option>
+          </select>
+        </Field>
+      ) : null}
       {view === "resolved" && ranges.length ? (
         <Field label="Resolved in">
           <select aria-label="Resolved in" value={range} onChange={(e) => setRange(e.target.value)}>
@@ -304,6 +318,7 @@ function ReminderForm({ current, onClose, onSaved }: { current: any; onClose: ()
     link_type: current.link_type || "", link_id: current.link_id ? String(current.link_id) : "",
     repeat: current.repeat_every ? "yes" : "no", repeat_every: String(current.repeat_every ?? 1),
     repeat_unit: current.repeat_unit || "MONTH", repeat_until: current.repeat_until || "",
+    assigned_role: current.assigned_role || "",   // 2.7.0 (#643): "" = Everyone
   });
   const [tasks, setTasks] = useState<TaskDraft[]>(draftsOf(current.tasks));   // 2.4.0 (#551)
   const [links, setLinks] = useState<WebLink[]>((current.web_links || []).map((l: WebLink) => ({ ...l })));   // 2.7.0 (#625)
@@ -320,6 +335,7 @@ function ReminderForm({ current, onClose, onSaved }: { current: any; onClose: ()
                    link_type: v.link_type || null, link_id: v.link_type && v.link_id ? Number(v.link_id) : null,
                    repeat_every: repeats ? Number(v.repeat_every || 1) : null, repeat_unit: repeats ? v.repeat_unit : null,
                    repeat_until: repeats && v.repeat_until ? v.repeat_until : null, ...tasksBody(tasks),
+                   assigned_role: v.scope === "ORGANIZATION" && v.assigned_role ? v.assigned_role : null,
                    web_links: links.filter((l) => l.label.trim() || l.url.trim()) };
     try {
       if (current.id) await api.put(`/api/reminders/${current.id}`, body); else await api.post("/api/reminders", body);
@@ -341,6 +357,15 @@ function ReminderForm({ current, onClose, onSaved }: { current: any; onClose: ()
           <Field label="Due date"><input type="date" required value={v.due_date} onChange={set("due_date")} /></Field>
           <Field label="Show days before" hint="0 = on the due date."><input type="number" min={0} max={365} value={v.notify_days_before} onChange={set("notify_days_before")} /></Field>
         </div>
+        {v.scope === "ORGANIZATION" ? (
+          <Field label="Who it's for" hint="Assigned to one role, it's Due (and in the bell) only for that role, and that role resolves it. Budget Managers can still find it under Assigned to others.">
+            <select value={v.assigned_role} onChange={set("assigned_role")}>
+              <option value="">Everyone</option><option value="BUDGET_MANAGER">Budget Managers</option>
+              <option value="REGISTER_USER">Register Users</option><option value="BUDGET_USER">Budget Users</option>
+              <option value="AUDITOR">Auditors</option>
+            </select>
+          </Field>
+        ) : null}
         {v.scope === "ORGANIZATION" ? (
           <div className="row fields">
             <Field label="Repeat">

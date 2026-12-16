@@ -2916,6 +2916,33 @@ test("#644: the Resolved tab opens at the last 3 months, offers Fiscal Years and
   await logout(page);
 });
 
+// ---------------------------------------------------------------- 2.7.0 (#643): assigned to one role
+test("#643: a reminder for Register Users is Due for them, under Assigned to others for the Budget Manager", async ({ page }) => {
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  await login(page, "bm1");
+  await page.getByRole("link", { name: /Notifications/ }).click();
+  await page.getByRole("button", { name: "New reminder" }).click();
+  const dlg = page.getByRole("dialog", { name: "New reminder" });
+  await dlg.getByRole("combobox").first().selectOption("ORGANIZATION");
+  await dlg.getByLabel("Reminder", { exact: true }).fill("Balance the account against the bank");
+  await dlg.getByLabel("Who it's for").selectOption("REGISTER_USER");
+  await dlg.getByLabel("Due date").fill(today);
+  await dlg.getByRole("button", { name: "Save" }).click();
+  const item = page.getByTestId("reminder").filter({ hasText: "Balance the account against the bank" });
+  await expect(item).toHaveCount(0);                                     // not Due for Budget Managers
+  await page.getByLabel("Show", { exact: true }).selectOption("others");
+  await expect(item.getByTestId("reminder-assigned")).toHaveText("For Register Users");
+  await logout(page);
+  await login(page, "ru1");
+  await page.getByRole("link", { name: /Notifications/ }).click();
+  await expect(page.getByLabel("Show", { exact: true })).toHaveCount(0);                // the filter is for Budget Managers
+  await rowAction(page, "Balance the account against the bank", "Resolve…");
+  await page.getByRole("dialog", { name: "Resolve reminder" }).getByRole("button", { name: "Mark as resolved" }).click();
+  await expect(item).toHaveCount(0);
+  await logout(page);
+});
+
 // ---------------------------------------------------------------- 2.4.0 (#551): reminder tasks
 test("#551: reminder tasks - steps ticked one at a time, contacts by position, app functions, the objective completes it", async ({ page }) => {
   const now = new Date();
