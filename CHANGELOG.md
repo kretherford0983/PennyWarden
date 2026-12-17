@@ -31,6 +31,10 @@ resolving, attachments when resolving, and a repeating reminder's budget link fo
   the role, not the tab.
 - **Resolved reminders by date** (#644): the Resolved tab shows the last 3 months, and **Resolved in** switches to the
   last 6 or 9 months, a Fiscal Year (this, last, the year before) or All.
+- **A reminder for one role** (#643). Budget Managers can set *Who it's for* on an organization reminder: Everyone or one
+  role. It's then Due, in the bell and on the Dashboard only for that role, and that role resolves it — Budget Users
+  and Auditors included, for reminders assigned to them. Budget Managers find the others under **Show → Assigned to
+  others**; Auditors see every resolved organization reminder.
 
 ### Demo
 - **A demo reset that fails now says so** on the page instead of reloading as if it had worked (#243). The end-to-end

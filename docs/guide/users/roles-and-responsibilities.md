@@ -156,6 +156,12 @@ button is never the only protection.
 **Upcoming** appears only for people who turned it on under **My account → Reminders** (how many months ahead).
 Which tab a reminder is in never changes who can edit it: the role decides. See **Notifications → Reminders**.
 
+**A reminder for one role** (2.7.0): a Budget Manager can set *Who it's for* on an organization reminder. It's then
+Due, and in the bell, only for that role, and that role resolves it — including **Budget Users and Auditors**, who
+resolve no other organization reminder (resolving records only that the task was done; it changes no financial
+record). Budget Managers still see it, and edit its details, under **Assigned to others**; Auditors see every
+resolved organization reminder; Budget Users and Register Users see the resolved ones for Everyone or their role.
+
 ## Optional modules
 
 An Administrator turns each module on under System/About. Its screens appear only then, for the roles below:

@@ -260,6 +260,23 @@ labels and dates for the page.
   before it), labelled with their names; one that isn't in PennyWarden isn't offered (422 if asked for).
 - ACs **AC-REM-RES-001..003** in `tests/test_v270_reminder_resolved_filter.py`; E2E *#644*.
 
+**2.7.0 — an organization reminder for one role (#643, decided with Kyle 2026-12-11).** Migration
+`0095_reminder_assigned_role`: `reminder.assigned_role` (BUDGET_MANAGER / REGISTER_USER / BUDGET_USER / AUDITOR; null =
+Everyone), in `ReminderIn` (organization only; personal is stored null), the snapshot (audited) and `_create_next`
+(copied). `reminders.mine(ctx, r)`: Everyone or a role the viewer holds (any of combined roles).
+- **BR-REM-ROLE-001** Budget Managers set it (the full edit: until Due); one role or Everyone.
+- **BR-REM-ROLE-002** Due, the near-term Upcoming (#641), the bell (`due_count`) and the dashboard follow it.
+- **BR-REM-ROLE-003** `_can_resolve` (resolve, steps, attachments): Budget Managers and Register Users within the
+  assignment; Budget Users and Auditors only for a reminder assigned to their role. A scoped right, not a new
+  permission (`permissions.PERMISSIONS` is unchanged; `reminder.org_resolve` stays BM + RU). Separation of duties:
+  resolving records that a task was done and changes no financial record, so it doesn't touch BR-003.
+- **BR-REM-ROLE-004** `GET /api/reminders?who=mine|others|all` (default mine) on Due and Resolved, effective for
+  Budget Managers only; Scheduled/Upcoming list everything they may see.
+- **BR-REM-ROLE-005** `can_see` for Resolved: Auditors every organization reminder; Budget Users and Register Users
+  Everyone and their role (narrows #641's BR-REM-SOON-007 for Budget Users).
+- ACs **AC-REM-ROLE-001..005** in `tests/test_v270_reminder_assign_role.py`; E2E *#643*. Roles page: who resolves
+  what.
+
 **2.6.0 — module sections in the Audit and Close reports (#609, decided with Kyle 2026-11-26).**
 `services/report_modules.py` builds the Invoices and Donations sections; `reports.build_audit_report` adds them after
 the events (order: Events, Invoices, Donations, then the signature page). New rules (spec docs unchanged):

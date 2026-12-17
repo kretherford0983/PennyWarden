@@ -18,6 +18,14 @@ window, read-only. **Budget Users and Auditors** see Due organization reminders 
 it, attachments), read-only. Personal reminders are only ever seen by their owner. See also
 **Users → Roles and responsibilities**.
 
+**Who it's for** (2.7.0, organization reminders, set by Budget Managers): **Everyone** (the default) or one role —
+Budget Managers, Register Users, Budget Users or Auditors. A reminder for one role is Due, in the bell and on the
+Dashboard only for people with that role, and they resolve it (Budget Users and Auditors can resolve a reminder only
+when it's for their role). It shows *For Register Users* (and so on) next to its title. Budget Managers' **Due** and
+**Resolved** tabs have **Show**: *Mine* (for Everyone and Budget Managers, the default), *Assigned to others* — to
+change one's details, links or steps — or *All*; Scheduled and Upcoming list every organization reminder, as before.
+A repeating reminder keeps its role. Like the other required fields, it can be changed until the reminder is Due.
+
 1. **New reminder** (Budget Managers and Register Users).
 2. Enter what, the due date, how many days before to show it, details and an optional link to a Fiscal Year, budget or
    account.

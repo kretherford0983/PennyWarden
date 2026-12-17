@@ -999,6 +999,8 @@ class Reminder(Base):
     resolution_link_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # 2.7.0 (#625): the Links list - [{"label", "url"}], http/https only (checked in services/reminders)
     web_links: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    # 2.7.0 (#643): an organization reminder for one role (BUDGET_MANAGER, REGISTER_USER, BUDGET_USER, AUDITOR); None = Everyone
+    assigned_role: Mapped[str | None] = mapped_column(String(32), nullable=True)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
     updated_by_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)

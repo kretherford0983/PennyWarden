@@ -122,13 +122,33 @@ def snapshot(r: Reminder) -> dict:
             "link_id": r.link_id, "resolved": r.resolved_at is not None, "resolution_note": r.resolution_note,
             "resolution_link_type": r.resolution_link_type, "resolution_link_id": r.resolution_link_id,   # 2.5.0 (#594)
             "web_links": list(r.web_links or []),                                                            # 2.7.0 (#625)
+            "assigned_role": r.assigned_role,                                                                # 2.7.0 (#643)
             "repeat_every": r.repeat_every, "repeat_unit": r.repeat_unit,
             "repeat_until": r.repeat_until.isoformat() if r.repeat_until else None,
             "tasks": [tasks_svc.task_snapshot(t) for t in r.tasks]}
 
 
+# ------------------------------------------------------------------ 2.7.0 (#643) assigned to one role
+ROLE_LABEL = {"BUDGET_MANAGER": "Budget Managers", "REGISTER_USER": "Register Users", "BUDGET_USER": "Budget Users",
+              "AUDITOR": "Auditors"}
+
+
+def mine(ctx, r: Reminder) -> bool:
+    """BR-REM-ROLE-001/002: an organization reminder is the viewer's when it's for Everyone or for a role they hold
+    (roles are combinable: any one matches). Personal reminders are their owner's."""
+    if r.scope == "PERSONAL":
+        return r.owner_user_id == ctx.user.id
+    return r.assigned_role is None or r.assigned_role in ctx.roles
+
+
 def _can_resolve(ctx, r: Reminder) -> bool:
-    return r.owner_user_id == ctx.user.id if r.scope == "PERSONAL" else ctx.has("reminder.org_resolve")
+    """BR-REM-ROLE-003: Budget Managers and Register Users resolve organization reminders for Everyone or their role;
+    a reminder assigned to Budget Users or Auditors is resolved by that role (their only resolve right)."""
+    if r.scope == "PERSONAL":
+        return r.owner_user_id == ctx.user.id
+    if not mine(ctx, r):
+        return False
+    return ctx.has("reminder.org_resolve") or r.assigned_role in ("BUDGET_USER", "AUDITOR")
 
 
 def _can_edit(ctx, r: Reminder) -> bool:
@@ -141,7 +161,11 @@ def can_see(ctx, r: Reminder, day: dt.date | None = None) -> bool:
     if r.scope == "PERSONAL":
         return r.owner_user_id == ctx.user.id
     if ctx.has("reminder.org_manage"):
-        return True  # Budget Managers: scheduled, upcoming, due and resolved
+        return True  # Budget Managers: every one, in every state (Due and Resolved filter Mine/others, #643)
+    if r.resolved_at is not None and "AUDITOR" in ctx.roles:
+        return True  # 2.7.0 (#643 decision 6): Auditors see every resolved organization reminder (oversight)
+    if not mine(ctx, r):
+        return False  # 2.7.0 (#643): assigned to another role
     if ctx.has("reminder.org_resolve"):  # Register Users: due and resolved, and near-term in their window (#641)
         return is_due(r, day) or is_soon(r, soon_months(ctx), day)
     # Budget Users, Auditors: due, and resolved (2.7.0, #641 decision 8) - never upcoming or scheduled
@@ -181,7 +205,9 @@ def out(db: Session, ctx, r: Reminder, users: dict[int, str] | None = None) -> d
             "next_occurrence": _next_brief(db, r) if state == "RESOLVED" and _can_edit(ctx, r) else None,
             # 2.7.0 (#628): what was done - added when resolving or later, by whoever may resolve it
             "attachments": attachments_out(db, ctx, r),
-            "can_attach": state == "RESOLVED" and _can_resolve(ctx, r)}
+            "can_attach": state == "RESOLVED" and _can_resolve(ctx, r),
+            # 2.7.0 (#643): who it's for, and whether it's the viewer's (else listed under "Assigned to others")
+            "assigned_label": ROLE_LABEL.get(r.assigned_role) if r.assigned_role else None, "mine": mine(ctx, r)}
 
 
 def _visible(db: Session, ctx) -> list[Reminder]:
@@ -217,9 +243,16 @@ def _resolved_local_date(r: Reminder) -> dt.date:
     return r.resolved_at.replace(tzinfo=dt.timezone.utc).astimezone().date()   # the server's local date (CR-036)
 
 
-def listing(db: Session, ctx, view: str, rng: str = "3m") -> list[dict]:
+def listing(db: Session, ctx, view: str, rng: str = "3m", who: str = "mine") -> list[dict]:
     users = {u.id: u.username for u in db.scalars(select(User).where(User.workspace_id == ctx.workspace_id))}
     rows = _visible(db, ctx)
+    # 2.7.0 (#643, BR-REM-ROLE-004): Due and Resolved show the viewer's own by default; Budget Managers can switch to
+    # those assigned to other roles or all. (Upcoming/Scheduled list everything they may see, as before.)
+    if view == "due" or (view == "resolved" and ctx.has("reminder.org_manage")):
+        if who == "mine" or not ctx.has("reminder.org_manage"):
+            rows = [r for r in rows if mine(ctx, r)]
+        elif who == "others":
+            rows = [r for r in rows if not mine(ctx, r)]
     if view == "resolved" and rng != "all":       # 2.7.0 (#644): filtered here, so old ones aren't all sent
         win = next((x for x in resolved_ranges(db, ctx) if x["key"] == rng), None)
         if win is None:
@@ -236,8 +269,8 @@ def listing(db: Session, ctx, view: str, rng: str = "3m") -> list[dict]:
 
 
 def due_count(db: Session, ctx) -> int:
-    day = today()
-    return sum(1 for r in _visible(db, ctx) if r.resolved_at is None and is_due(r, day))
+    day = today()   # 2.7.0 (#643): the bell counts the viewer's own (Everyone or their role)
+    return sum(1 for r in _visible(db, ctx) if r.resolved_at is None and is_due(r, day) and mine(ctx, r))
 
 
 def get(db: Session, ctx, rid: int) -> Reminder:
@@ -295,6 +328,7 @@ def _apply(db: Session, ctx, r: Reminder, body) -> None:
     elif not same_schedule:
         r.repeat_anchor, r.repeat_index = body.due_date, 0
     r.link_type, r.link_id = body.link_type, body.link_id
+    r.assigned_role = body.assigned_role if r.scope == "ORGANIZATION" else None   # 2.7.0 (#643): None = Everyone
     if body.web_links is not None:                       # 2.7.0 (#625)
         r.web_links = clean_web_links(body.web_links) or None
     # 2.4.0 (#551): the objective follows the title; steps / objective omitted = left as they are
@@ -526,6 +560,7 @@ def _create_next(db: Session, ctx, r: Reminder) -> Reminder | None:
                  repeat_until=r.repeat_until, repeat_anchor=r.repeat_anchor or r.due_date,
                  repeat_index=(r.repeat_index or 0) + 1, repeat_source_id=r.id, updated_by_user_id=ctx.user.id,
                  web_links=list(r.web_links) if r.web_links else None,   # 2.7.0 (#625): copied unchanged
+                 assigned_role=r.assigned_role,                          # 2.7.0 (#643)
                  tasks=tasks_svc.copy_unticked(r))       # 2.4.0 (#551): the same checklist, nothing ticked
     db.add(n)
     db.flush()
