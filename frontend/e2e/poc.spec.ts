@@ -2939,7 +2939,7 @@ test("#643: a reminder for Register Users is Due for them, under Assigned to oth
   await page.getByLabel("Show", { exact: true }).selectOption("others");
   await expect(item.getByTestId("reminder-assigned")).toHaveText("For Register Users");
   await logout(page);
-  await login(page, "ru1");
+  await login(page, "ru1", "Brand-New-Pass-99");          // Rae changed her password earlier in the suite
   await page.getByRole("link", { name: /Notifications/ }).click();
   await expect(page.getByLabel("Show", { exact: true })).toHaveCount(0);                // the filter is for Budget Managers
   await rowAction(page, "Balance the account against the bank", "Resolve…");
