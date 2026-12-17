@@ -2929,8 +2929,13 @@ test("#643: a reminder for Register Users is Due for them, under Assigned to oth
   await dlg.getByLabel("Who it's for").selectOption("REGISTER_USER");
   await dlg.getByLabel("Due date").fill(today);
   await dlg.getByRole("button", { name: "Save" }).click();
+  await expect(dlg).toHaveCount(0);
   const item = page.getByTestId("reminder").filter({ hasText: "Balance the account against the bank" });
-  await expect(item).toHaveCount(0);                                     // not Due for Budget Managers
+  // not Due for Budget Managers: the list has loaded (All shows it) and Mine doesn't
+  await page.getByLabel("Show", { exact: true }).selectOption("all");
+  await expect(item).toBeVisible();
+  await page.getByLabel("Show", { exact: true }).selectOption("mine");
+  await expect(item).toHaveCount(0);
   await page.getByLabel("Show", { exact: true }).selectOption("others");
   await expect(item.getByTestId("reminder-assigned")).toHaveText("For Register Users");
   await logout(page);

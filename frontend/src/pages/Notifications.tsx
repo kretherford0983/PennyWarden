@@ -1,5 +1,5 @@
 // v1.6.3 CR-036: reminders and notifications. Personal reminders are private; organization reminders are shared.
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, todayIso } from "../api";
 import { ErrorBox, Field, GuardedForm, Loading, Modal, RowMenu, useAttachmentUpload } from "../components";
 import { Link } from "../router";
@@ -128,7 +128,14 @@ export default function Notifications() {
   const whoFilter = can("reminder.org_manage") && (view === "due" || view === "resolved");
   const [ranges, setRanges] = useState<{ key: string; label: string; from: string | null; to: string | null }[]>([]);
   useEffect(() => { if (view === "resolved" && !ranges.length) api.get("/api/reminders/resolved-ranges").then(setRanges, () => undefined); }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
-  const load = () => api.get(`/api/reminders?view=${view}${view === "resolved" ? `&range=${range}` : ""}${whoFilter ? `&who=${who}` : ""}`).then(setItems, setErr);
+  // 2.7.0: only the answer to the latest choice is shown - switching tab or filter quickly could otherwise let an
+  // earlier, slower answer replace the list
+  const latest = useRef(0);
+  const load = () => {
+    const n = ++latest.current;
+    return api.get(`/api/reminders?view=${view}${view === "resolved" ? `&range=${range}` : ""}${whoFilter ? `&who=${who}` : ""}`)
+      .then((x) => { if (n === latest.current) setItems(x); }, (x) => { if (n === latest.current) setErr(x); });
+  };
   useEffect(() => { setItems(null); load(); }, [view, range, who]); // eslint-disable-line react-hooks/exhaustive-deps
   const changed = () => { load(); window.dispatchEvent(new Event(REMINDERS_CHANGED)); };
   const act = async (fn: () => Promise<any>) => {
