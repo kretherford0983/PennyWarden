@@ -28,7 +28,7 @@ click==8.5.1
     # via uvicorn
 cryptography==50.0.2
     # via -r requirements.in
-fastapi==0.168.0
+fastapi==0.168.3
     # via -r requirements.in
 google-re2==1.1.20261208
     # via -r requirements.in
@@ -61,13 +61,13 @@ pydantic-core==2.50.5
     # via pydantic
 pyotp==2.12.5
     # via -r requirements.in
-pypdf==7.3.1
+pypdf==7.4.1
     # via -r requirements.in
 pypdfium2==5.15.2
     # via -r requirements.in
 python-docx==1.2.0
     # via -r requirements.in
-python-multipart==0.0.34
+python-multipart==0.0.37
     # via -r requirements.in
 python-pptx==1.0.2
     # via -r requirements.in
@@ -79,7 +79,7 @@ sqlalchemy==2.1.10
     # via
     #   -r requirements.in
     #   alembic
-starlette==1.10.0
+starlette==1.11.1
     # via
     #   -r requirements.in
     #   fastapi
@@ -100,9 +100,9 @@ typing-inspection==0.4.5
     # via
     #   fastapi
     #   pydantic
-uvicorn==0.56.0
+uvicorn==0.58.0
     # via -r requirements.in
-xlsxwriter==3.3.5
+xlsxwriter==3.3.7
     # via
     #   -r requirements.in
     #   python-pptx
