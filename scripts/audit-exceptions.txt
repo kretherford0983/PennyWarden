@@ -1,0 +1,6 @@
+# Reviewed exceptions for scripts/security_check.sh (pip-audit), added 2.6.2 at Kyle's request (2026-12-28).
+# Only for an advisory that has NO fixed release yet AND doesn't apply to PennyWarden. Each line:
+#   <advisory ID as pip-audit reports it>  <review-by YYYY-MM-DD>  <package>  <why it doesn't apply>
+# The check prints every accepted entry. After its review-by date an entry fails the check again, so it must be
+# looked at: removed once a fix is released (update the package instead), or re-reviewed with a new date.
+CVE-2026-137940  2027-01-31  pillow  ImageMath integer divide/modulo crash on a crafted mode-I TIFF; PennyWarden accepts only PDF/JPEG/PNG uploads and never calls ImageMath. No Pillow fix released as of 2026-12-28.
