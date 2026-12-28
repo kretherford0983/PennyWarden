@@ -44,6 +44,22 @@ resolving, attachments when resolving, and a repeating reminder's budget link fo
 - **Build tools** (not shipped): TypeScript 5.9.3 → 7.0.2, @types/react 18.3.12 → 19.3.3, @types/react-dom 18.3.1 →
   19.3.0, Vite 8.4.1 → 8.4.2, Playwright 1.65.2 → 1.66.0, pytest-xdist 3.8.0 → 3.9.0.
 
+## 2.6.2 — 2026-12-28
+A security hotfix: es-toolkit 1.54.0.
+
+### Security
+- **CVE-2026-144776** (GHSA-mc5p-3gj7-h877) in **es-toolkit** (used by the charts), fixed in **1.53.1**: crafted options
+  to its `template` function could run arbitrary JavaScript in the page. PennyWarden doesn't call that function, but
+  the vulnerable code shipped in the page's bundle.
+
+### Dependencies
+- es-toolkit 1.52.0 → 1.54.0. `THIRD-PARTY-NOTICES.txt` updated.
+
+### Build
+- The security check accepts reviewed exceptions (`scripts/audit-exceptions.txt`) for an advisory with no fix that
+  doesn't apply, each with a review-by date. First entry: Pillow CVE-2026-137940 (ImageMath only; not used by
+  PennyWarden; no Pillow fix yet), review by 2027-01-31.
+
 ## 2.6.1 — 2026-12-15
 A security hotfix: pypdf 7.3.1.
 
