@@ -882,3 +882,7 @@ ol.column-order label { margin: 0; }
 /* 2.7.0 (#628): a resolved reminder's attachments */
 .reminder-attachments { margin: 2px 0; }
 button.link-button { background: none; border: 0; padding: 0 4px; min-height: 0; height: auto; color: var(--muted, inherit); cursor: pointer; }
+/* 2.7.0 (#683): the setup stages */
+ol.setup-steps { display: flex; flex-wrap: wrap; gap: 4px 14px; list-style: none; padding: 0; margin: 0 0 10px; font-size: .85em; color: var(--muted, #6a737d); }
+ol.setup-steps li.done { color: inherit; }
+ol.setup-steps li.current { font-weight: 600; color: var(--text, inherit); text-decoration: underline; text-underline-offset: 3px; }

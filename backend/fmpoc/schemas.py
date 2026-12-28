@@ -52,6 +52,12 @@ class InitializeIn(In):
     admin_email: Email
     password: Annotated[str, StringConstraints(min_length=1, max_length=256)]
     password_confirmation: Annotated[str, StringConstraints(min_length=1, max_length=256)]
+    required_documentation: "RequiredDocsIn | None" = None   # 2.7.0 (#673): the setup screens' choices
+    # 2.7.0 (#683): the staged setup's other choices, all saved by this one request (nothing before it)
+    organization: "InitOrganizationIn | None" = None
+    modules: "ModulesIn | None" = None
+    backup_warning_days: int | None = Field(None, ge=0, le=365)
+    logo_png_base64: Annotated[str, StringConstraints(max_length=2_900_000)] | None = None   # PNG or JPEG, at most 2 MB
 
     @field_validator("admin_username")
     @classmethod
@@ -853,6 +859,28 @@ class ModulesIn(In):
     invoices: bool | None = None    # 2.4.0 (#251): Invoices
 
 
+class InitOrganizationIn(In):
+    """2.7.0 (#683): the setup's Organization details (the name is workspace_name). As System/About -> General."""
+    address_line1: OptStr(200) = None
+    address_line2: OptStr(200) = None
+    city: OptStr(100) = None
+    state_region: OptStr(100) = None
+    postal_code: OptStr(20) = None
+    country: OptStr(100) = None
+    phone: OptStr(40) = None
+    email: OptStr(254) = None
+    ein: OptStr(10) = None
+
+
+class RequiredDocsIn(In):
+    """2.7.0 (#673): Required documentation (None = unchanged). confirm_text: ALLOW UNCLEARED, needed to turn
+    require_cleared_to_close off (BR-REQDOC-006)."""
+    require_approval_document: bool | None = None
+    require_audit_signoff: bool | None = None
+    require_cleared_to_close: bool | None = None
+    confirm_text: Annotated[str, StringConstraints(max_length=64)] | None = None
+
+
 # ------------------------------------------------------------------ v1.6.1 CR-034 fundraiser management
 class FundraiserBucketIn(In):
     name: Str(80)
@@ -947,11 +975,18 @@ class ReminderIn(In):
     link_id: int | None = None
     # 1.6.7: organization reminders can repeat
     repeat_every: int | None = Field(None, ge=1, le=365)
-    repeat_unit: Literal["DAY", "WEEK", "MONTH", "YEAR"] | None = None
+    repeat_unit: Literal["DAY", "WEEK", "MONTH", "YEAR", "NTH_WEEKDAY", "WEEKDAYS", "MONTH_END"] | None = None
+    # 2.7.0 (#642): the new patterns
+    repeat_nth: Literal[1, 2, 3, 4, -1] | None = None          # NTH_WEEKDAY: first..fourth, -1 = last
+    repeat_weekdays: list[Literal[0, 1, 2, 3, 4, 5, 6]] | None = None   # Monday = 0 ... Sunday = 6
+    repeat_count: int | None = Field(None, ge=1, le=999)        # end after N occurrences
+    repeat_weekdays_only: bool = False
     repeat_until: Date | None = None
     tasks: list[ReminderTaskIn] | None = Field(None, max_length=25)   # 2.4.0 (#551): the steps; None = leave as is
     objective: ReminderObjectiveIn | None = None                       # 2.4.0 (#551): None = leave as is
     web_links: list[ReminderWebLinkIn] | None = Field(None, max_length=10)   # 2.7.0 (#625): None = leave as is
+    # 2.7.0 (#643): one role or Everyone (None); organization reminders, set by Budget Managers
+    assigned_role: Literal["BUDGET_MANAGER", "REGISTER_USER", "BUDGET_USER", "AUDITOR"] | None = None
 
 
 class ReminderDetailsIn(In):                   # 2.7.0 (#627): the optional fields, editable while Due and after resolving

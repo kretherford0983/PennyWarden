@@ -76,22 +76,118 @@ def add_interval(anchor: dt.date, unit: str, n: int) -> dt.date:
     return dt.date(year, month, min(anchor.day, calendar.monthrange(year, month)[1]))
 
 
+# ------------------------------------------------------------------ 2.7.0 (#642) repeat patterns
+DAY_NAMES = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+NTH_WORDS = {1: "first", 2: "second", 3: "third", 4: "fourth", -1: "last"}
+PATTERN_UNITS = ("NTH_WEEKDAY", "WEEKDAYS", "MONTH_END")
+
+
+def weekdays_of(mask: int | None) -> list[int]:
+    """The bitmask (Monday = 1 ... Sunday = 64) as weekday numbers (Monday = 0), in week order."""
+    return [d for d in range(7) if (mask or 0) & (1 << d)]
+
+
+def mask_of(days) -> int:
+    return sum(1 << d for d in set(days or []))
+
+
+def _month_start(d: dt.date, n: int) -> tuple[int, int]:
+    months = d.month - 1 + n
+    return d.year + months // 12, months % 12 + 1
+
+
+def nth_weekday(year: int, month: int, nth: int, weekday: int) -> dt.date:
+    """The nth (1-4) or last (-1) given weekday of a month."""
+    if nth == -1:
+        last = dt.date(year, month, calendar.monthrange(year, month)[1])
+        return last - dt.timedelta(days=(last.weekday() - weekday) % 7)
+    first = dt.date(year, month, 1)
+    return first + dt.timedelta(days=(weekday - first.weekday()) % 7 + 7 * (nth - 1))
+
+
+def pattern_date(r: Reminder, anchor: dt.date, k: int) -> dt.date:
+    """BR-REM-REP-001: occurrence k (0 = the first) of the series, counted from the anchor - never from an earlier,
+    moved date, so nothing drifts. The anchor is the series' first pattern date."""
+    unit, every = r.repeat_unit, r.repeat_every or 1
+    if unit == "NTH_WEEKDAY":
+        y, m = _month_start(anchor, every * k)
+        return nth_weekday(y, m, r.repeat_nth or 1, (weekdays_of(r.repeat_weekdays) or [anchor.weekday()])[0])
+    if unit == "MONTH_END":
+        y, m = _month_start(anchor, every * k)
+        return dt.date(y, m, calendar.monthrange(y, m)[1])
+    if unit == "WEEKDAYS":
+        days = weekdays_of(r.repeat_weekdays) or [anchor.weekday()]
+        g = days.index(anchor.weekday()) + k if anchor.weekday() in days else k
+        week_start = anchor - dt.timedelta(days=anchor.weekday())
+        return week_start + dt.timedelta(days=7 * every * (g // len(days)) + days[g % len(days)])
+    return add_interval(anchor, unit, every * k)
+
+
+def first_pattern_date(r: Reminder, start: dt.date) -> dt.date:
+    """The first date of the pattern on or after the date typed ("starts on"); the other units start on it."""
+    if r.repeat_unit == "NTH_WEEKDAY":
+        wd = (weekdays_of(r.repeat_weekdays) or [start.weekday()])[0]
+        d = nth_weekday(start.year, start.month, r.repeat_nth or 1, wd)
+        if d < start:
+            y, m = _month_start(start, 1)
+            d = nth_weekday(y, m, r.repeat_nth or 1, wd)
+        return d
+    if r.repeat_unit == "MONTH_END":
+        return dt.date(start.year, start.month, calendar.monthrange(start.year, start.month)[1])
+    if r.repeat_unit == "WEEKDAYS":
+        days = weekdays_of(r.repeat_weekdays) or [start.weekday()]
+        return start + dt.timedelta(days=min((d - start.weekday()) % 7 for d in days))
+    return start
+
+
+def weekday_move(r: Reminder, d: dt.date) -> dt.date:
+    """BR-REM-REP-002: weekdays only - a Saturday or Sunday occurrence is due the Friday before (that one only)."""
+    if r.repeat_weekdays_only and d.weekday() >= 5:
+        return d - dt.timedelta(days=d.weekday() - 4)
+    return d
+
+
 def next_due(r: Reminder) -> dt.date | None:
-    """Due date of the occurrence after this one, or None (does not repeat / the series has ended)."""
+    """Due date of the occurrence after this one, or None (does not repeat / the series has ended). 2.7.0 (#642): the
+    pattern date is checked against "until"; the weekend move is applied after (BR-REM-REP-002); end after N times
+    (BR-REM-REP-003)."""
     if not r.repeat_every or not r.repeat_unit:
         return None
+    k = (r.repeat_index or 0) + 1
+    if r.repeat_count and k >= r.repeat_count:
+        return None
     try:
-        nxt = add_interval(r.repeat_anchor or r.due_date, r.repeat_unit, r.repeat_every * ((r.repeat_index or 0) + 1))
+        nxt = pattern_date(r, r.repeat_anchor or r.due_date, k)
     except (ValueError, OverflowError):
         return None
-    return None if r.repeat_until and nxt > r.repeat_until else nxt
+    return None if r.repeat_until and nxt > r.repeat_until else weekday_move(r, nxt)
+
+
+def _join(words: list[str]) -> str:
+    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
 
 
 def repeat_label(r: Reminder) -> str | None:
+    """In words, e.g. "Repeats on the fourth Friday of every month, weekdays only, 12 times"."""
     if not r.repeat_every or not r.repeat_unit:
         return None
-    word = UNIT_WORDS[r.repeat_unit]
-    text = f"Repeats every {word}" if r.repeat_every == 1 else f"Repeats every {r.repeat_every} {word}s"
+    n, unit = r.repeat_every, r.repeat_unit
+    months = "every month" if n == 1 else f"every {n} months"
+    if unit == "NTH_WEEKDAY":
+        day = DAY_NAMES[(weekdays_of(r.repeat_weekdays) or [0])[0]]
+        text = f"Repeats on the {NTH_WORDS.get(r.repeat_nth or 1, 'first')} {day} of {months}"
+    elif unit == "MONTH_END":
+        text = f"Repeats on the last day of {months}"
+    elif unit == "WEEKDAYS":
+        days = _join([DAY_NAMES[d] for d in weekdays_of(r.repeat_weekdays)] or ["?"])
+        text = f"Repeats every {days}" if n == 1 else f"Repeats every {n} weeks on {days}"
+    else:
+        word = UNIT_WORDS[unit]
+        text = f"Repeats every {word}" if n == 1 else f"Repeats every {n} {word}s"
+    if r.repeat_weekdays_only:
+        text += ", weekdays only"
+    if r.repeat_count:
+        text += ", once" if r.repeat_count == 1 else f", {r.repeat_count} times"
     return text + (f" until {r.repeat_until.isoformat()}" if r.repeat_until else "")
 
 
@@ -122,13 +218,35 @@ def snapshot(r: Reminder) -> dict:
             "link_id": r.link_id, "resolved": r.resolved_at is not None, "resolution_note": r.resolution_note,
             "resolution_link_type": r.resolution_link_type, "resolution_link_id": r.resolution_link_id,   # 2.5.0 (#594)
             "web_links": list(r.web_links or []),                                                            # 2.7.0 (#625)
+            "assigned_role": r.assigned_role,                                                                # 2.7.0 (#643)
             "repeat_every": r.repeat_every, "repeat_unit": r.repeat_unit,
             "repeat_until": r.repeat_until.isoformat() if r.repeat_until else None,
+            "repeat_nth": r.repeat_nth, "repeat_weekdays": weekdays_of(r.repeat_weekdays) or None,   # 2.7.0 (#642)
+            "repeat_count": r.repeat_count, "repeat_weekdays_only": bool(r.repeat_weekdays_only),
             "tasks": [tasks_svc.task_snapshot(t) for t in r.tasks]}
 
 
+# ------------------------------------------------------------------ 2.7.0 (#643) assigned to one role
+ROLE_LABEL = {"BUDGET_MANAGER": "Budget Managers", "REGISTER_USER": "Register Users", "BUDGET_USER": "Budget Users",
+              "AUDITOR": "Auditors"}
+
+
+def mine(ctx, r: Reminder) -> bool:
+    """BR-REM-ROLE-001/002: an organization reminder is the viewer's when it's for Everyone or for a role they hold
+    (roles are combinable: any one matches). Personal reminders are their owner's."""
+    if r.scope == "PERSONAL":
+        return r.owner_user_id == ctx.user.id
+    return r.assigned_role is None or r.assigned_role in ctx.roles
+
+
 def _can_resolve(ctx, r: Reminder) -> bool:
-    return r.owner_user_id == ctx.user.id if r.scope == "PERSONAL" else ctx.has("reminder.org_resolve")
+    """BR-REM-ROLE-003: Budget Managers and Register Users resolve organization reminders for Everyone or their role;
+    a reminder assigned to Budget Users or Auditors is resolved by that role (their only resolve right)."""
+    if r.scope == "PERSONAL":
+        return r.owner_user_id == ctx.user.id
+    if not mine(ctx, r):
+        return False
+    return ctx.has("reminder.org_resolve") or r.assigned_role in ("BUDGET_USER", "AUDITOR")
 
 
 def _can_edit(ctx, r: Reminder) -> bool:
@@ -141,7 +259,11 @@ def can_see(ctx, r: Reminder, day: dt.date | None = None) -> bool:
     if r.scope == "PERSONAL":
         return r.owner_user_id == ctx.user.id
     if ctx.has("reminder.org_manage"):
-        return True  # Budget Managers: scheduled, upcoming, due and resolved
+        return True  # Budget Managers: every one, in every state (Due and Resolved filter Mine/others, #643)
+    if r.resolved_at is not None and "AUDITOR" in ctx.roles:
+        return True  # 2.7.0 (#643 decision 6): Auditors see every resolved organization reminder (oversight)
+    if not mine(ctx, r):
+        return False  # 2.7.0 (#643): assigned to another role
     if ctx.has("reminder.org_resolve"):  # Register Users: due and resolved, and near-term in their window (#641)
         return is_due(r, day) or is_soon(r, soon_months(ctx), day)
     # Budget Users, Auditors: due, and resolved (2.7.0, #641 decision 8) - never upcoming or scheduled
@@ -181,7 +303,9 @@ def out(db: Session, ctx, r: Reminder, users: dict[int, str] | None = None) -> d
             "next_occurrence": _next_brief(db, r) if state == "RESOLVED" and _can_edit(ctx, r) else None,
             # 2.7.0 (#628): what was done - added when resolving or later, by whoever may resolve it
             "attachments": attachments_out(db, ctx, r),
-            "can_attach": state == "RESOLVED" and _can_resolve(ctx, r)}
+            "can_attach": state == "RESOLVED" and _can_resolve(ctx, r),
+            # 2.7.0 (#643): who it's for, and whether it's the viewer's (else listed under "Assigned to others")
+            "assigned_label": ROLE_LABEL.get(r.assigned_role) if r.assigned_role else None, "mine": mine(ctx, r)}
 
 
 def _visible(db: Session, ctx) -> list[Reminder]:
@@ -217,9 +341,16 @@ def _resolved_local_date(r: Reminder) -> dt.date:
     return r.resolved_at.replace(tzinfo=dt.timezone.utc).astimezone().date()   # the server's local date (CR-036)
 
 
-def listing(db: Session, ctx, view: str, rng: str = "3m") -> list[dict]:
+def listing(db: Session, ctx, view: str, rng: str = "3m", who: str = "mine") -> list[dict]:
     users = {u.id: u.username for u in db.scalars(select(User).where(User.workspace_id == ctx.workspace_id))}
     rows = _visible(db, ctx)
+    # 2.7.0 (#643, BR-REM-ROLE-004): Due and Resolved show the viewer's own by default; Budget Managers can switch to
+    # those assigned to other roles or all. (Upcoming/Scheduled list everything they may see, as before.)
+    if view == "due" or (view == "resolved" and ctx.has("reminder.org_manage")):
+        if who == "mine" or not ctx.has("reminder.org_manage"):
+            rows = [r for r in rows if mine(ctx, r)]
+        elif who == "others":
+            rows = [r for r in rows if not mine(ctx, r)]
     if view == "resolved" and rng != "all":       # 2.7.0 (#644): filtered here, so old ones aren't all sent
         win = next((x for x in resolved_ranges(db, ctx) if x["key"] == rng), None)
         if win is None:
@@ -236,8 +367,8 @@ def listing(db: Session, ctx, view: str, rng: str = "3m") -> list[dict]:
 
 
 def due_count(db: Session, ctx) -> int:
-    day = today()
-    return sum(1 for r in _visible(db, ctx) if r.resolved_at is None and is_due(r, day))
+    day = today()   # 2.7.0 (#643): the bell counts the viewer's own (Everyone or their role)
+    return sum(1 for r in _visible(db, ctx) if r.resolved_at is None and is_due(r, day) and mine(ctx, r))
 
 
 def get(db: Session, ctx, rid: int) -> Reminder:
@@ -271,6 +402,35 @@ def clean_web_links(items) -> list[dict]:
     return out_
 
 
+def _check_pattern(body) -> tuple:
+    """2.7.0 (#642): the new pattern fields are valid for the unit chosen. Returns (nth, weekday mask, weekdays only)."""
+    unit = body.repeat_unit if body.repeat_every else None
+    days = sorted(set(body.repeat_weekdays or []))
+    if unit is None:
+        if body.repeat_count or body.repeat_weekdays_only or body.repeat_nth or days:
+            raise validation("These repeat options need a repeat pattern.", "repeat_unit")
+        return None, None, False
+    if body.repeat_count and body.repeat_until:
+        raise validation("Choose an end date or a number of times, not both.", "repeat_count")
+    if unit == "NTH_WEEKDAY":
+        if body.repeat_nth is None or len(days) != 1:
+            raise validation("Choose which week (first to fourth, or last) and one weekday.", "repeat_nth")
+        nth, mask = body.repeat_nth, mask_of(days)
+    elif unit == "WEEKDAYS":
+        if not days:
+            raise validation("Choose at least one weekday.", "repeat_weekdays")
+        if body.repeat_weekdays_only and any(d >= 5 for d in days):
+            raise validation("Weekdays only can't be combined with Saturday or Sunday.", "repeat_weekdays_only")
+        nth, mask = None, mask_of(days)
+    else:
+        if body.repeat_nth is not None or days:
+            raise validation("A week or weekdays only go with the nth-weekday and weekdays patterns.", "repeat_unit")
+        nth, mask = None, None
+    if unit in PATTERN_UNITS and body.repeat_every > 120:
+        raise validation("Repeat every 1 to 120.", "repeat_every")
+    return nth, mask, bool(body.repeat_weekdays_only)
+
+
 def _apply(db: Session, ctx, r: Reminder, body) -> None:
     if (body.link_type is None) != (body.link_id is None):
         raise validation("Choose both what the reminder links to and the item, or neither.", "link_id")
@@ -284,17 +444,26 @@ def _apply(db: Session, ctx, r: Reminder, body) -> None:
         raise validation("An end date needs a repeat interval.", "repeat_until")
     if body.repeat_until and body.repeat_until < body.due_date:
         raise validation("The end date cannot be before the due date.", "repeat_until")
+    pattern = _check_pattern(body)                       # 2.7.0 (#642)
     # keep the series' anchor while only the text changes; a new due date or interval starts the count again
     same_schedule = (r.repeat_anchor is not None and r.due_date == body.due_date
-                     and r.repeat_every == body.repeat_every and r.repeat_unit == body.repeat_unit)
+                     and r.repeat_every == body.repeat_every and r.repeat_unit == body.repeat_unit
+                     and (r.repeat_nth, r.repeat_weekdays, bool(r.repeat_weekdays_only)) == pattern)
     r.title, r.details = body.title, body.details or None
     r.due_date, r.notify_days_before = body.due_date, body.notify_days_before
     r.repeat_every, r.repeat_unit, r.repeat_until = body.repeat_every, body.repeat_unit, body.repeat_until
+    r.repeat_nth, r.repeat_weekdays, r.repeat_weekdays_only = pattern
+    r.repeat_count = body.repeat_count if body.repeat_every else None
     if not body.repeat_every:
         r.repeat_anchor, r.repeat_index = None, 0
     elif not same_schedule:
-        r.repeat_anchor, r.repeat_index = body.due_date, 0
+        # 2.7.0 (#642): the series starts on the pattern's first date on or after the date typed; that occurrence
+        # moves off a weekend too (weekdays only) - the anchor keeps the pattern date
+        first = first_pattern_date(r, body.due_date)
+        r.repeat_anchor, r.repeat_index = first, 0
+        r.due_date = weekday_move(r, first)
     r.link_type, r.link_id = body.link_type, body.link_id
+    r.assigned_role = body.assigned_role if r.scope == "ORGANIZATION" else None   # 2.7.0 (#643): None = Everyone
     if body.web_links is not None:                       # 2.7.0 (#625)
         r.web_links = clean_web_links(body.web_links) or None
     # 2.4.0 (#551): the objective follows the title; steps / objective omitted = left as they are
@@ -524,8 +693,11 @@ def _create_next(db: Session, ctx, r: Reminder) -> Reminder | None:
                  details=r.details, due_date=due, notify_days_before=r.notify_days_before, link_type=r.link_type,
                  link_id=r.link_id, repeat_every=r.repeat_every, repeat_unit=r.repeat_unit,
                  repeat_until=r.repeat_until, repeat_anchor=r.repeat_anchor or r.due_date,
+                 repeat_nth=r.repeat_nth, repeat_weekdays=r.repeat_weekdays, repeat_count=r.repeat_count,   # #642
+                 repeat_weekdays_only=bool(r.repeat_weekdays_only),
                  repeat_index=(r.repeat_index or 0) + 1, repeat_source_id=r.id, updated_by_user_id=ctx.user.id,
                  web_links=list(r.web_links) if r.web_links else None,   # 2.7.0 (#625): copied unchanged
+                 assigned_role=r.assigned_role,                          # 2.7.0 (#643)
                  tasks=tasks_svc.copy_unticked(r))       # 2.4.0 (#551): the same checklist, nothing ticked
     db.add(n)
     db.flush()

@@ -1,5 +1,5 @@
 // v1.6.3 CR-036: reminders and notifications. Personal reminders are private; organization reminders are shared.
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, todayIso } from "../api";
 import { ErrorBox, Field, GuardedForm, Loading, Modal, RowMenu, useAttachmentUpload } from "../components";
 import { Link } from "../router";
@@ -35,6 +35,8 @@ export function ReminderItem({ r, onResolve, onReopen, onEdit, onDelete, onEditT
           ) : null}
           <b>{r.title}</b>{" "}
           <span className={`pill ${r.scope === "ORGANIZATION" ? "pill-approved" : ""}`}>{r.scope === "ORGANIZATION" ? "Organization" : "Personal"}</span>
+          {/* 2.7.0 (#643): assigned to one role */}
+          {r.assigned_label ? <>{" "}<span className="pill" data-testid="reminder-assigned">For {r.assigned_label}</span></> : null}
           {r.overdue_days > 0 ? <span className="badge red">{r.overdue_days} day{r.overdue_days === 1 ? "" : "s"} overdue</span> : null}
         </div>
         <div className="muted">
@@ -121,10 +123,20 @@ export default function Notifications() {
   const canCreate = can("reminder.personal") || can("reminder.org_manage");
   // 2.7.0 (#644): the Resolved tab opens at the last 3 months; the choice isn't remembered
   const [range, setRange] = useState("3m");
+  // 2.7.0 (#643): Budget Managers' Due and Resolved show their own by default; the others are one choice away
+  const [who, setWho] = useState("mine");
+  const whoFilter = can("reminder.org_manage") && (view === "due" || view === "resolved");
   const [ranges, setRanges] = useState<{ key: string; label: string; from: string | null; to: string | null }[]>([]);
   useEffect(() => { if (view === "resolved" && !ranges.length) api.get("/api/reminders/resolved-ranges").then(setRanges, () => undefined); }, [view]); // eslint-disable-line react-hooks/exhaustive-deps
-  const load = () => api.get(`/api/reminders?view=${view}${view === "resolved" ? `&range=${range}` : ""}`).then(setItems, setErr);
-  useEffect(() => { setItems(null); load(); }, [view, range]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 2.7.0: only the answer to the latest choice is shown - switching tab or filter quickly could otherwise let an
+  // earlier, slower answer replace the list
+  const latest = useRef(0);
+  const load = () => {
+    const n = ++latest.current;
+    return api.get(`/api/reminders?view=${view}${view === "resolved" ? `&range=${range}` : ""}${whoFilter ? `&who=${who}` : ""}`)
+      .then((x) => { if (n === latest.current) setItems(x); }, (x) => { if (n === latest.current) setErr(x); });
+  };
+  useEffect(() => { setItems(null); load(); }, [view, range, who]); // eslint-disable-line react-hooks/exhaustive-deps
   const changed = () => { load(); window.dispatchEvent(new Event(REMINDERS_CHANGED)); };
   const act = async (fn: () => Promise<any>) => {
     setErr(null);
@@ -147,6 +159,15 @@ export default function Notifications() {
           </button>
         ))}
       </div>
+      {whoFilter ? (
+        <Field label="Show">
+          <select aria-label="Show" value={who} onChange={(e) => setWho(e.target.value)}>
+            <option value="mine">Mine (Everyone and Budget Managers)</option>
+            <option value="others">Assigned to others</option>
+            <option value="all">All</option>
+          </select>
+        </Field>
+      ) : null}
       {view === "resolved" && ranges.length ? (
         <Field label="Resolved in">
           <select aria-label="Resolved in" value={range} onChange={(e) => setRange(e.target.value)}>
@@ -294,6 +315,8 @@ export function WebLinksEditor({ value, onChange }: { value: WebLink[]; onChange
   );
 }
 
+const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];   // 2.7.0 (#642)
+
 function ReminderForm({ current, onClose, onSaved }: { current: any; onClose: () => void; onSaved: () => void }) {
   const { can } = useMe();
   const org = can("reminder.org_manage");
@@ -303,8 +326,16 @@ function ReminderForm({ current, onClose, onSaved }: { current: any; onClose: ()
     due_date: current.due_date || todayIso(), notify_days_before: String(current.notify_days_before ?? 0),
     link_type: current.link_type || "", link_id: current.link_id ? String(current.link_id) : "",
     repeat: current.repeat_every ? "yes" : "no", repeat_every: String(current.repeat_every ?? 1),
-    repeat_unit: current.repeat_unit || "MONTH", repeat_until: current.repeat_until || "",
+    repeat_unit: ["DAY", "WEEK", "MONTH", "YEAR"].includes(current.repeat_unit) ? current.repeat_unit : "MONTH",
+    // 2.7.0 (#642): the pattern; INTERVAL = every N days/weeks/months/years (repeat_unit)
+    pattern: ["NTH_WEEKDAY", "WEEKDAYS", "MONTH_END"].includes(current.repeat_unit) ? current.repeat_unit : "INTERVAL",
+    repeat_nth: String(current.repeat_nth ?? 1), nth_day: String((current.repeat_weekdays || [4])[0]),
+    ends: current.repeat_count ? "count" : current.repeat_until ? "until" : "never",
+    repeat_until: current.repeat_until || "", repeat_count: String(current.repeat_count ?? 12),
+    weekdays_only: !!current.repeat_weekdays_only,
+    assigned_role: current.assigned_role || "",   // 2.7.0 (#643): "" = Everyone
   });
+  const [days, setDays] = useState<number[]>(current.repeat_unit === "WEEKDAYS" ? current.repeat_weekdays || [] : []);   // #642
   const [tasks, setTasks] = useState<TaskDraft[]>(draftsOf(current.tasks));   // 2.4.0 (#551)
   const [links, setLinks] = useState<WebLink[]>((current.web_links || []).map((l: WebLink) => ({ ...l })));   // 2.7.0 (#625)
   const [err, setErr] = useState<unknown>(null);
@@ -312,14 +343,24 @@ function ReminderForm({ current, onClose, onSaved }: { current: any; onClose: ()
   const set = (k: string) => (e: any) => setV({ ...v, [k]: e.target.value });
   const repeats = v.scope === "ORGANIZATION" && v.repeat === "yes";
   const many = Number(v.repeat_every || 1) !== 1;
+  const patterned = repeats && v.pattern !== "INTERVAL";     // 2.7.0 (#642)
+  const toggleDay = (d: number) => setDays(days.includes(d) ? days.filter((x) => x !== d) : [...days, d].sort());
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setErr(null);
     const body = { scope: v.scope, title: v.title, details: v.details || null, due_date: v.due_date,
                    notify_days_before: Number(v.notify_days_before || 0),
                    link_type: v.link_type || null, link_id: v.link_type && v.link_id ? Number(v.link_id) : null,
-                   repeat_every: repeats ? Number(v.repeat_every || 1) : null, repeat_unit: repeats ? v.repeat_unit : null,
-                   repeat_until: repeats && v.repeat_until ? v.repeat_until : null, ...tasksBody(tasks),
+                   repeat_every: repeats ? Number(v.repeat_every || 1) : null,
+                   repeat_unit: repeats ? (v.pattern === "INTERVAL" ? v.repeat_unit : v.pattern) : null,
+                   repeat_until: repeats && v.ends === "until" && v.repeat_until ? v.repeat_until : null,
+                   // 2.7.0 (#642)
+                   repeat_nth: repeats && v.pattern === "NTH_WEEKDAY" ? Number(v.repeat_nth) : null,
+                   repeat_weekdays: !repeats ? null : v.pattern === "NTH_WEEKDAY" ? [Number(v.nth_day)] : v.pattern === "WEEKDAYS" ? days : null,
+                   repeat_count: repeats && v.ends === "count" ? Number(v.repeat_count || 1) : null,
+                   repeat_weekdays_only: repeats && v.weekdays_only,
+                   ...tasksBody(tasks),
+                   assigned_role: v.scope === "ORGANIZATION" && v.assigned_role ? v.assigned_role : null,
                    web_links: links.filter((l) => l.label.trim() || l.url.trim()) };
     try {
       if (current.id) await api.put(`/api/reminders/${current.id}`, body); else await api.post("/api/reminders", body);
@@ -338,29 +379,90 @@ function ReminderForm({ current, onClose, onSaved }: { current: any; onClose: ()
         <Field label="Reminder"><input required maxLength={200} value={v.title} onChange={set("title")} /></Field>
         <Field label="Details (optional)"><textarea rows={2} maxLength={2000} value={v.details} onChange={set("details")} /></Field>
         <div className="row fields">
-          <Field label="Due date"><input type="date" required value={v.due_date} onChange={set("due_date")} /></Field>
+          <Field label={patterned ? "Starts on" : "Due date"} hint={patterned ? "The first one is the first matching date on or after this date." : undefined}>
+            <input type="date" required value={v.due_date} onChange={set("due_date")} /></Field>
           <Field label="Show days before" hint="0 = on the due date."><input type="number" min={0} max={365} value={v.notify_days_before} onChange={set("notify_days_before")} /></Field>
         </div>
         {v.scope === "ORGANIZATION" ? (
+          <Field label="Who it's for" hint="Assigned to one role, it's Due (and in the bell) only for that role, and that role resolves it. Budget Managers can still find it under Assigned to others.">
+            <select value={v.assigned_role} onChange={set("assigned_role")}>
+              <option value="">Everyone</option><option value="BUDGET_MANAGER">Budget Managers</option>
+              <option value="REGISTER_USER">Register Users</option><option value="BUDGET_USER">Budget Users</option>
+              <option value="AUDITOR">Auditors</option>
+            </select>
+          </Field>
+        ) : null}
+        {v.scope === "ORGANIZATION" ? (
+          <>
           <div className="row fields">
             <Field label="Repeat">
-              <select value={v.repeat} onChange={set("repeat")}><option value="no">Does not repeat</option><option value="yes">Repeats every…</option></select>
+              <select value={v.repeat} onChange={set("repeat")}><option value="no">Does not repeat</option><option value="yes">Repeats</option></select>
             </Field>
             {repeats ? (
-              <>
-                <Field label="Every"><input type="number" required min={1} max={365} value={v.repeat_every} onChange={set("repeat_every")} /></Field>
+              <Field label="Pattern">
+                <select value={v.pattern} onChange={set("pattern")}>
+                  <option value="INTERVAL">Every N days, weeks, months or years</option>
+                  <option value="NTH_WEEKDAY">On a weekday of the month (e.g. the fourth Friday)</option>
+                  <option value="WEEKDAYS">On certain days of the week</option>
+                  <option value="MONTH_END">On the last day of the month</option>
+                </select>
+              </Field>
+            ) : null}
+          </div>
+          {repeats ? (
+            <div className="row fields" data-testid="repeat-pattern">
+              {v.pattern === "NTH_WEEKDAY" ? (
+                <>
+                  <Field label="Week">
+                    <select value={v.repeat_nth} onChange={set("repeat_nth")}>
+                      {[["1", "First"], ["2", "Second"], ["3", "Third"], ["4", "Fourth"], ["-1", "Last"]].map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="Day">
+                    <select value={v.nth_day} onChange={set("nth_day")}>{DAY_NAMES.map((n, i) => <option key={i} value={String(i)}>{n}</option>)}</select>
+                  </Field>
+                </>
+              ) : null}
+              {v.pattern === "WEEKDAYS" ? (
+                <fieldset className="choices" aria-label="Days of the week">
+                  <legend className="sr-only">Days of the week</legend>
+                  <div className="row">{DAY_NAMES.map((n, i) => (
+                    <label key={i} className="check"><input type="checkbox" checked={days.includes(i)} disabled={v.weekdays_only && i >= 5}
+                      onChange={() => toggleDay(i)} /> {n.slice(0, 3)}</label>))}</div>
+                </fieldset>
+              ) : null}
+              <Field label="Every" hint={v.pattern === "INTERVAL" ? undefined : v.pattern === "WEEKDAYS" ? (many ? "weeks" : "week") : (many ? "months" : "month")}>
+                <input type="number" required min={1} max={v.pattern === "INTERVAL" ? 365 : 120} value={v.repeat_every} onChange={set("repeat_every")} /></Field>
+              {v.pattern === "INTERVAL" ? (
                 <Field label="Period">
                   <select value={v.repeat_unit} onChange={set("repeat_unit")}>
                     <option value="DAY">{many ? "days" : "day"}</option><option value="WEEK">{many ? "weeks" : "week"}</option>
                     <option value="MONTH">{many ? "months" : "month"}</option><option value="YEAR">{many ? "years" : "year"}</option>
                   </select>
                 </Field>
-                <Field label="Until (optional)" hint="Empty = no end."><input type="date" min={v.due_date} value={v.repeat_until} onChange={set("repeat_until")} /></Field>
-              </>
-            ) : null}
-          </div>
+              ) : null}
+            </div>
+          ) : null}
+          {repeats ? (
+            <div className="row fields">
+              <Field label="Ends">
+                <select value={v.ends} onChange={set("ends")}>
+                  <option value="never">Never</option><option value="until">On a date</option><option value="count">After a number of times</option>
+                </select>
+              </Field>
+              {v.ends === "until" ? <Field label="Until"><input type="date" required min={v.due_date} value={v.repeat_until} onChange={set("repeat_until")} /></Field> : null}
+              {v.ends === "count" ? <Field label="Times" hint="Including the first one."><input type="number" required min={1} max={999} value={v.repeat_count} onChange={set("repeat_count")} /></Field> : null}
+            </div>
+          ) : null}
+          {repeats ? (
+            <label className="check"><input type="checkbox" checked={v.weekdays_only}
+              onChange={(e) => { setV({ ...v, weekdays_only: e.target.checked }); if (e.target.checked) setDays(days.filter((d) => d < 5)); }} />
+              {" "}Weekdays only — one that falls on a Saturday or Sunday is due the Friday before</label>
+          ) : null}
+          </>
         ) : null}
-        {repeats ? <p className="hint">Each time it is resolved, the next one is created, counted from the due date above (not from the day it was resolved).</p> : null}
+        {repeats ? <p className="hint">Each time it is resolved, the next one is created, counted from the first date of the series (not from the day it was
+          resolved). With weekdays only, a moved one is shown the same number of days before its new date, and the next one is back on the pattern.</p> : null}
         <LinkToFields linkType={v.link_type} linkId={v.link_id} opts={opts}
           onType={(t) => setV({ ...v, link_type: t, link_id: "" })} onId={(id) => setV({ ...v, link_id: id })} />
         <WebLinksEditor value={links} onChange={setLinks} />

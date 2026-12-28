@@ -260,6 +260,88 @@ labels and dates for the page.
   before it), labelled with their names; one that isn't in PennyWarden isn't offered (422 if asked for).
 - ACs **AC-REM-RES-001..003** in `tests/test_v270_reminder_resolved_filter.py`; E2E *#644*.
 
+**2.7.0 — an organization reminder for one role (#643, decided with Kyle 2026-12-11).** Migration
+`0095_reminder_assigned_role`: `reminder.assigned_role` (BUDGET_MANAGER / REGISTER_USER / BUDGET_USER / AUDITOR; null =
+Everyone), in `ReminderIn` (organization only; personal is stored null), the snapshot (audited) and `_create_next`
+(copied). `reminders.mine(ctx, r)`: Everyone or a role the viewer holds (any of combined roles).
+- **BR-REM-ROLE-001** Budget Managers set it (the full edit: until Due); one role or Everyone.
+- **BR-REM-ROLE-002** Due, the near-term Upcoming (#641), the bell (`due_count`) and the dashboard follow it.
+- **BR-REM-ROLE-003** `_can_resolve` (resolve, steps, attachments): Budget Managers and Register Users within the
+  assignment; Budget Users and Auditors only for a reminder assigned to their role. A scoped right, not a new
+  permission (`permissions.PERMISSIONS` is unchanged; `reminder.org_resolve` stays BM + RU). Separation of duties:
+  resolving records that a task was done and changes no financial record, so it doesn't touch BR-003.
+- **BR-REM-ROLE-004** `GET /api/reminders?who=mine|others|all` (default mine) on Due and Resolved, effective for
+  Budget Managers only; Scheduled/Upcoming list everything they may see.
+- **BR-REM-ROLE-005** `can_see` for Resolved: Auditors every organization reminder; Budget Users and Register Users
+  Everyone and their role (narrows #641's BR-REM-SOON-007 for Budget Users).
+- ACs **AC-REM-ROLE-001..005** in `tests/test_v270_reminder_assign_role.py`; E2E *#643*. Roles page: who resolves
+  what.
+
+**2.7.0 — the setup in stages (#683, decided with Kyle 2026-12-28).** `pages/InitWizard.tsx` is seven stages (Welcome,
+Administrator, Organization, Required documentation, Optional modules, Backups, Review) with Back/Next, a progress list
+and **Help with this step** (`pages/SetupGuide.tsx`: the bundled guide page in a dialog, before anyone can sign in).
+Nothing is sent before **Initialize**: `POST /api/system/initialize` takes `organization` (`InitOrganizationIn`, the
+General fields), `modules` (`ModulesIn`), `required_documentation` (#673), `backup_warning_days` and
+`logo_png_base64` (PNG/JPEG, at most 2 MB; the request limit is 6 MB). `bootstrap.apply_setup` applies them in the same
+transaction, each through the service System/About uses (`organization.update`, each module's `set_module` - Invoices
+seeds its catalog, `set_backup_warning_days`, `org_logos.set_logo("full")`), so each is audited the same way; any error
+rolls back everything (AC-INIT-008 unchanged: the installation stays uninitialized). The page sends you back to the
+stage of the field the server refused. Decisions: logo optional at setup; modules behave as if turned on later; Backups
+= the reminder only; no users stage; the Administrator stage explains roles for local / server (`/api/system/status`
+mode). Tests: `tests/test_v270_setup_wizard.py`; E2E AC-INIT-001 walks the stages (Help, Back keeps values, password
+mismatch, the typed confirmation, review, Change); the restore and server-setup tests use the `initWizard` helper.
+Pictures: `scripts/docs_setup_screenshots.mjs` (fresh server, made-up data, stops before Initialize).
+
+**2.7.0 — repeat patterns (#642, decided with Kyle 2026-12-11; cron split off to #674).** Migration
+`0097_reminder_repeat_patterns`: `reminder.repeat_unit` widened to 16 and gains `NTH_WEEKDAY`, `WEEKDAYS`,
+`MONTH_END`; new `repeat_nth` (1-4, -1 = last), `repeat_weekdays` (bitmask, Monday = 1 ... Sunday = 64),
+`repeat_count`, `repeat_weekdays_only`. In `ReminderIn` (weekdays as 0-6) and the snapshot (audited); copied by
+`_create_next`. Existing reminders are unchanged.
+- **BR-REM-REP-001** `pattern_date(r, anchor, k)`: occurrence k counted from `repeat_anchor` (the series' first pattern
+  date) - nth weekday / month end every N months; the ticked weekdays every N weeks (weeks start on Monday); the
+  earlier units as before. For the new patterns the date typed is "Starts on": `first_pattern_date` (the first match on
+  or after it) becomes the anchor.
+- **BR-REM-REP-002** weekdays only: `weekday_move` puts a Saturday/Sunday due date on the Friday before, after the
+  pattern and the "until" check; never fed back into the series (no drift). `show_date` counts from the moved due date.
+  Repeating reminders only; WEEKDAYS can't tick Saturday/Sunday with it (422).
+- **BR-REM-REP-003** end after N times: `repeat_count` occurrences including the first (`next_due` stops at index
+  N-1); an end date or a count, not both (422).
+- `repeat_label` in words ("Repeats on the fourth Friday of every month, weekdays only, 12 times"). Editing keeps the
+  series while the schedule fields are unchanged (as before).
+- ACs **AC-REM-REP-001..004** in `tests/test_v270_reminder_repeat_patterns.py`; E2E *#642*. Guide: *Reminders →
+  Repeating reminders*.
+
+**2.7.0 — Required documentation settings (#673, decided with Kyle 2026-12-28).** Migration
+`0096_required_documentation`: `workspace.require_approval_document`, `require_audit_signoff`,
+`require_cleared_to_close` (default on), and `fiscal_year.approved_requirements` / `closed_requirements` (JSON: the
+settings at that moment, what was relaxed, and the transactions uncleared at closing). `services/required_docs.py`;
+`GET /api/system/required-documentation` (every role, `system.about`), `PUT` (Administrator, `system.manage`), and
+`required_documentation` in `POST /api/system/initialize`. **This changes documented rules, at Kyle's request:** BR-011 /
+CR-007 (approval document) and BR-013 (Audit Signoff, uncleared transactions) become conditional on the organization's
+settings; BR-057 gains one narrow exception. BR-040 (closing a bank account) is unchanged. BR-003: an Administrator,
+who has no financial access, can relax these controls — accepted (decision 1); it is audited and printed.
+- **BR-REQDOC-001** three settings, on by default; on = exactly the earlier behaviour. Set under System/About → General
+  → Required documentation and on the setup screen; every change audited (`REQUIRED_DOCUMENTATION_CHANGED`, SECURITY).
+- **BR-REQDOC-002** off turns the blocker into a warning marked `not_required`: approval warns `APPROVAL_NOT_REQUIRED`;
+  the closure check lists `UNCLEARED_TRANSACTIONS`, `NO_AUDIT_SIGNOFF`, `APPROVAL_DOCUMENT_MISSING` first among the
+  warnings. The year's "No approval document" mark (CR-007) is unchanged and optional; with it, nothing is relaxed.
+- **BR-REQDOC-003** a year approved or closed without a requirement records it with the settings; the Fiscal Year page
+  (`approved_relaxed`, `closed_relaxed`), the Audit / Close reports (Closure readiness; the Close report's Fiscal Year
+  documents) and the audit snapshot say so ("Closed without an Audit Signoff: not required by this organization's
+  settings."). Later changes to the settings don't change the record.
+- **BR-REQDOC-004** a transaction uncleared at a relaxed closing can get its Clear/Post Date once (a `PATCH` with only
+  `clear_date`), audited `TRANSACTION_CLEARED_AFTER_CLOSE`; any other change is still `FISCAL_YEAR_CLOSED`. Register:
+  **Set clear date…** (`clearable_after_close`).
+- **BR-REQDOC-005** the Fiscal Year documents card's "Required…" hints are shown only while their setting is on;
+  otherwise *Not required (organization setting)*.
+- **BR-REQDOC-006** turning Uncleared Transactions off needs `confirm_text` = `ALLOW UNCLEARED` (any case, trimmed),
+  checked by the server (422 `CONFIRMATION_TEXT_REQUIRED`, nothing saved); the page shows a strong warning and
+  enables its button only once the text is typed. Turning it back on needs nothing.
+- Partial restore: the three settings go with *General*. Reinitialize keeps them (like the modules).
+- ACs **AC-REQDOC-001..007, 009** in `tests/test_required_documentation.py`; **AC-REQDOC-008** (hints) and the
+  confirmation dialog in E2E *#673*. Guide: new page *System/About → Required documentation*; approving, closing, the
+  Fiscal Year page, changing a transaction, the first start and who does what updated.
+
 **2.6.0 — module sections in the Audit and Close reports (#609, decided with Kyle 2026-11-26).**
 `services/report_modules.py` builds the Invoices and Donations sections; `reports.build_audit_report` adds them after
 the events (order: Events, Invoices, Donations, then the signature page). New rules (spec docs unchanged):

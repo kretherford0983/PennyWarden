@@ -105,16 +105,71 @@ async function createUser(page: Page, username: string, roleLabel: string) {
   await expect(page.getByRole("cell", { name: username, exact: true })).toBeVisible();
 }
 
+/** 2.7.0 (#683): the first start, stage by stage, with the defaults (only the organization's name). Ends after Initialize. */
+async function initWizard(page: Page, orgName: string) {
+  await expect(page.getByRole("heading", { name: "Welcome to PennyWarden" })).toBeVisible();
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("heading", { name: "Administrator account" })).toBeVisible();
+  await page.getByLabel("First name").fill("Pat");
+  await page.getByLabel("Last name").fill("Example");
+  await page.getByLabel("Username").fill("admin");
+  await page.getByLabel("Email address").fill("admin@example.org");
+  await page.getByLabel("Password", { exact: true }).fill(PW);
+  await page.getByLabel("Password confirmation").fill(PW);
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByLabel("Organization name").fill(orgName);
+  for (const h of ["Organization details", "Required documentation", "Optional modules", "Backups"]) {
+    await expect(page.getByRole("heading", { name: h })).toBeVisible();
+    await page.getByRole("button", { name: "Next" }).click();
+  }
+  await expect(page.getByRole("heading", { name: "Review and initialize" })).toBeVisible();
+  await page.getByRole("button", { name: "Initialize" }).click();
+}
+
 test("AC-INIT-001..007: fresh install wizard bootstraps a working Administrator", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Initialization Wizard" })).toBeVisible();
-  await page.getByLabel("Organization / Workspace Name").fill("E2E Org");
-  await page.getByLabel("Administrator First Name").fill("Pat");
-  await page.getByLabel("Administrator Last Name").fill("Example");
-  await page.getByLabel("Administrator Username").fill("admin");
-  await page.getByLabel("Administrator Email Address").fill("admin@example.org");
+  // 2.7.0 (#683): one topic per step; nothing saved until Initialize; Help opens the guide; Back keeps what was typed
+  await expect(page.getByRole("heading", { name: "Welcome to PennyWarden" })).toBeVisible();
+  await expect(page.getByTestId("setup-step")).toHaveText("Step 1 of 7");
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByTestId("setup-step")).toHaveText("Step 2 of 7");
+  await expect(page.getByText("On this computer, the first user holds every role")).toBeVisible();
+  await page.getByRole("button", { name: "Help with this step" }).click();
+  await expect(page.getByRole("dialog", { name: "Who does what" })).toBeVisible();
+  await page.getByRole("dialog", { name: "Who does what" }).getByRole("button", { name: "Close" }).click();
+  await page.getByLabel("First name").fill("Pat");
+  await page.getByLabel("Last name").fill("Example");
+  await page.getByLabel("Username").fill("admin");
+  await page.getByLabel("Email address").fill("admin@example.org");
   await page.getByLabel("Password", { exact: true }).fill(PW);
-  await page.getByLabel("Password Confirmation").fill(PW);
+  await page.getByLabel("Password confirmation").fill(PW + "x");
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("alert")).toContainText("do not match");
+  await page.getByLabel("Password confirmation").fill(PW);
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByLabel("Organization name").fill("E2E Org");
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect(page.getByLabel("Username")).toHaveValue("admin");
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByLabel("Organization name")).toHaveValue("E2E Org");
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("heading", { name: "Required documentation" })).toBeVisible();
+  await page.getByLabel("Uncleared Transactions").click();                 // the typed confirmation is asked here too
+  await page.getByRole("dialog", { name: "Allow closing with uncleared transactions?" }).getByRole("button", { name: "Keep it required" }).click();
+  await expect(page.getByLabel("Uncleared Transactions")).toBeChecked();
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("heading", { name: "Optional modules" })).toBeVisible();
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByLabel(/Remind Administrators after/)).toHaveValue("7");
+  await page.getByRole("button", { name: "Next" }).click();
+  const review = page.getByTestId("setup-review");
+  await expect(review).toContainText("Pat Example (admin, admin@example.org)");
+  await expect(review).toContainText("E2E Org");
+  await expect(review).toContainText("Uncleared Transactions: required");
+  await expect(review).toContainText("None (can be turned on later)");
+  await page.getByRole("button", { name: "Change Backup reminder" }).click();
+  await expect(page.getByRole("heading", { name: "Backups" })).toBeVisible();
+  await page.getByRole("button", { name: "Next" }).click();
   await page.getByRole("button", { name: "Initialize" }).click();
   await expect(page.getByRole("heading", { name: "Choose your security questions" })).toBeVisible();
   await page.screenshot({ path: "e2e-screenshots/light-security-questions.png", fullPage: true });
@@ -1528,7 +1583,7 @@ test("CR-024: a new installation is set up from the backup in the initialization
       await new Promise((r) => setTimeout(r, 250));
     }
     await page.goto(base + "/");
-    await expect(page.getByRole("heading", { name: "Initialization Wizard" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Welcome to PennyWarden" })).toBeVisible();
     await page.getByRole("button", { name: "Restore from a backup instead" }).click();
     await page.getByLabel("Backup file (.fmbak)").setInputFiles(backupFile);
     await page.getByLabel("Backup passphrase").fill("not the passphrase");
@@ -1564,14 +1619,7 @@ test("#231: a server in testing mode shows the banner everywhere and the Testing
       await new Promise((r) => setTimeout(r, 250));
     }
     await page.goto(base + "/");
-    await page.getByLabel("Organization / Workspace Name").fill("Test Server Org");
-    await page.getByLabel("Administrator First Name").fill("Pat");
-    await page.getByLabel("Administrator Last Name").fill("Example");
-    await page.getByLabel("Administrator Username").fill("admin");
-    await page.getByLabel("Administrator Email Address").fill("admin@example.org");
-    await page.getByLabel("Password", { exact: true }).fill(PW);
-    await page.getByLabel("Password Confirmation").fill(PW);
-    await page.getByRole("button", { name: "Initialize" }).click();
+    await initWizard(page, "Test Server Org");   // 2.7.0 (#683): the setup in stages
     const secret = (await page.getByTestId("mfa-secret").textContent())!.replace(/\s/g, "");
     await page.getByLabel("Code from the app").fill(totp(secret));
     await page.getByRole("button", { name: "Turn on two-step verification" }).click();
@@ -2916,6 +2964,38 @@ test("#644: the Resolved tab opens at the last 3 months, offers Fiscal Years and
   await logout(page);
 });
 
+// ---------------------------------------------------------------- 2.7.0 (#643): assigned to one role
+test("#643: a reminder for Register Users is Due for them, under Assigned to others for the Budget Manager", async ({ page }) => {
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  await login(page, "bm1");
+  await page.getByRole("link", { name: /Notifications/ }).click();
+  await page.getByRole("button", { name: "New reminder" }).click();
+  const dlg = page.getByRole("dialog", { name: "New reminder" });
+  await dlg.getByRole("combobox").first().selectOption("ORGANIZATION");
+  await dlg.getByLabel("Reminder", { exact: true }).fill("Balance the account against the bank");
+  await dlg.getByLabel("Who it's for").selectOption("REGISTER_USER");
+  await dlg.getByLabel("Due date").fill(today);
+  await dlg.getByRole("button", { name: "Save" }).click();
+  await expect(dlg).toHaveCount(0);
+  const item = page.getByTestId("reminder").filter({ hasText: "Balance the account against the bank" });
+  // not Due for Budget Managers: the list has loaded (All shows it) and Mine doesn't
+  await page.getByLabel("Show", { exact: true }).selectOption("all");
+  await expect(item).toBeVisible();
+  await page.getByLabel("Show", { exact: true }).selectOption("mine");
+  await expect(item).toHaveCount(0);
+  await page.getByLabel("Show", { exact: true }).selectOption("others");
+  await expect(item.getByTestId("reminder-assigned")).toHaveText("For Register Users");
+  await logout(page);
+  await login(page, "ru1", "Brand-New-Pass-99");          // Rae changed her password earlier in the suite
+  await page.getByRole("link", { name: /Notifications/ }).click();
+  await expect(page.getByLabel("Show", { exact: true })).toHaveCount(0);                // the filter is for Budget Managers
+  await rowAction(page, "Balance the account against the bank", "Resolve…");
+  await page.getByRole("dialog", { name: "Resolve reminder" }).getByRole("button", { name: "Mark as resolved" }).click();
+  await expect(item).toHaveCount(0);
+  await logout(page);
+});
+
 // ---------------------------------------------------------------- 2.4.0 (#551): reminder tasks
 test("#551: reminder tasks - steps ticked one at a time, contacts by position, app functions, the objective completes it", async ({ page }) => {
   const now = new Date();
@@ -3168,14 +3248,7 @@ test("v1.5.0: a bookmarked page leads to the dashboard address, two-step setup/v
       await cdp.send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.E2E_THROTTLE) });
     }
     await page.goto(base + "/about");
-    await page.getByLabel("Organization / Workspace Name").fill("Server Org");
-    await page.getByLabel("Administrator First Name").fill("Pat");
-    await page.getByLabel("Administrator Last Name").fill("Example");
-    await page.getByLabel("Administrator Username").fill("admin");
-    await page.getByLabel("Administrator Email Address").fill("admin@example.org");
-    await page.getByLabel("Password", { exact: true }).fill(PW);
-    await page.getByLabel("Password Confirmation").fill(PW);
-    await page.getByRole("button", { name: "Initialize" }).click();
+    await initWizard(page, "Server Org");   // 2.7.0 (#683): the setup in stages
     await expect(page.getByRole("heading", { name: "Set up two-step verification" })).toBeVisible();
     await expect(page).toHaveURL(base + "/");
     const secret = (await page.getByTestId("mfa-secret").textContent())!.replace(/\s/g, "");
@@ -5404,6 +5477,115 @@ test("2.4.0 polish (#482, #481, #477, #480): turning Invoices on shows Invoices 
     await page.goto("/about/general");
     await page.getByLabel("Invoices module").uncheck();
     await expect(nav.getByRole("link", { name: "Invoices Setup" })).toHaveCount(0);
+  }
+  await logout(page);
+});
+
+test("2.7.0 (#673): Required documentation - an Administrator turns off Audit Signoff and, after typing the confirmation, Uncleared Transactions; the Fiscal Year page's hints follow", async ({ page }) => {
+  await login(page, "admin");
+  await page.goto("/about/general");
+  const card = page.getByTestId("required-docs");
+  const signoff = card.getByLabel("Audit Signoff");
+  const uncleared = card.getByLabel("Uncleared Transactions");
+  await expect(card.getByLabel("Audit Approval Documentation")).toBeChecked();
+  await expect(signoff).toBeChecked();
+  await expect(uncleared).toBeChecked();
+  await signoff.click();
+  await expect(card.getByRole("status")).toHaveText("Saved.");
+  await expect(signoff).not.toBeChecked();
+  // AC-REQDOC-009: a strong warning; the button works only once the text is typed; keeping it changes nothing
+  await uncleared.click();
+  const dlg = page.getByRole("dialog", { name: "Allow closing with uncleared transactions?" });
+  await expect(dlg).toContainText("We strongly recommend leaving this checked.");
+  const allow = dlg.getByRole("button", { name: "Allow uncleared transactions" });
+  await expect(allow).toBeDisabled();
+  await dlg.getByTestId("uncleared-confirm-text").fill("ALLOW");
+  await expect(allow).toBeDisabled();
+  await dlg.getByRole("button", { name: "Keep it required" }).click();
+  await expect(dlg).toHaveCount(0);
+  await expect(uncleared).toBeChecked();
+  await uncleared.click();
+  await dlg.getByTestId("uncleared-confirm-text").fill("allow uncleared");
+  await allow.click();
+  await expect(dlg).toHaveCount(0);
+  await expect(uncleared).not.toBeChecked();
+  await expect(card.getByRole("status")).toHaveText("Saved.");
+  await logout(page);
+  // AC-REQDOC-008: the Audit Signoff hint is gone; the approval hint (still required) stays
+  await login(page, "bm1");
+  let fys = await (await page.request.get("/api/fiscal-years")).json();
+  if (!fys.length) {          // run on its own: a Fiscal Year to look at (its warnings confirmed)
+    const me = await (await page.request.get("/api/auth/me")).json();
+    const body: any = { identifier: "2099", start_date: "2099-01-01", end_date: "2099-12-31", confirmations: [] };
+    let r = await page.request.post("/api/fiscal-years", { data: body, headers: { "X-CSRF-Token": me.csrf_token } });
+    if (r.status() === 409) {
+      body.confirmations = ((await r.json()).error.warnings || []).map((w: any) => w.code);
+      r = await page.request.post("/api/fiscal-years", { data: body, headers: { "X-CSRF-Token": me.csrf_token } });
+    }
+    expect(r.status()).toBe(201);
+    fys = [await r.json()];
+  }
+  await page.goto(`/fiscal-years/${fys[0].id}`);
+  const docs = page.locator("section.fy-docs");
+  await expect(docs.getByTestId("signoff-not-required")).toHaveText("Not required (organization setting).");
+  await expect(docs).not.toContainText("Required to close the Fiscal Year");
+  await expect(docs).toContainText("Required before the Fiscal Year can be approved");
+  await logout(page);
+  // back to the defaults for the tests that follow (re-checking needs no confirmation)
+  await login(page, "admin");
+  await page.goto("/about/general");
+  await signoff.click();
+  await expect(card.getByRole("status")).toHaveText("Saved.");
+  await uncleared.click();
+  await expect(dlg).toHaveCount(0);
+  await expect(uncleared).toBeChecked();
+  await logout(page);
+});
+
+test("2.7.0 (#642): repeat patterns - the fourth Friday of every month, weekdays only, 12 times; several weekdays", async ({ page }) => {
+  await login(page, "bm1");
+  await page.getByRole("link", { name: /Notifications/ }).click();
+  await page.getByRole("button", { name: "New reminder" }).click();
+  let dlg = page.getByRole("dialog", { name: "New reminder" });
+  await dlg.getByRole("combobox").first().selectOption("ORGANIZATION");
+  await dlg.getByLabel("Reminder", { exact: true }).fill("Board packet to the treasurer");
+  await dlg.getByRole("combobox", { name: "Repeat", exact: true }).selectOption("yes");
+  await dlg.getByRole("combobox", { name: "Pattern" }).selectOption("NTH_WEEKDAY");
+  await dlg.getByLabel("Starts on").fill("2099-01-01");
+  await dlg.getByRole("combobox", { name: "Week" }).selectOption("4");
+  await dlg.getByRole("combobox", { name: "Day", exact: true }).selectOption("4");
+  await dlg.getByRole("combobox", { name: "Ends" }).selectOption("count");
+  await dlg.getByRole("spinbutton", { name: "Times" }).fill("12");
+  await dlg.getByLabel(/Weekdays only/).check();
+  await dlg.getByRole("button", { name: "Save" }).click();
+  await expect(dlg).toHaveCount(0);
+  await page.getByRole("tab", { name: "Scheduled" }).click();
+  let item = page.getByTestId("reminder").filter({ hasText: "Board packet to the treasurer" });
+  await expect(item.getByTestId("reminder-repeat")).toHaveText("Repeats on the fourth Friday of every month, weekdays only, 12 times");
+  await expect(item).toContainText("2099-01-23");     // the first fourth Friday on or after the start
+  // several weekdays: Saturday and Sunday can't be picked with weekdays only
+  await page.getByRole("button", { name: "New reminder" }).click();
+  dlg = page.getByRole("dialog", { name: "New reminder" });
+  await dlg.getByRole("combobox").first().selectOption("ORGANIZATION");
+  await dlg.getByLabel("Reminder", { exact: true }).fill("Deposit the collection");
+  await dlg.getByRole("combobox", { name: "Repeat", exact: true }).selectOption("yes");
+  await dlg.getByRole("combobox", { name: "Pattern" }).selectOption("WEEKDAYS");
+  await dlg.getByLabel("Starts on").fill("2099-01-01");
+  const days = dlg.getByRole("group", { name: "Days of the week" });
+  await days.getByLabel("Mon").check();
+  await days.getByLabel("Thu").check();
+  await dlg.getByLabel(/Weekdays only/).check();
+  await expect(days.getByLabel("Sat")).toBeDisabled();
+  await dlg.getByRole("spinbutton", { name: "Every" }).fill("2");
+  await dlg.getByRole("button", { name: "Save" }).click();
+  await expect(dlg).toHaveCount(0);
+  item = page.getByTestId("reminder").filter({ hasText: "Deposit the collection" });
+  await expect(item.getByTestId("reminder-repeat")).toHaveText("Repeats every 2 weeks on Monday and Thursday, weekdays only");
+  // tidy up for later tests
+  for (const t of ["Board packet to the treasurer", "Deposit the collection"]) {
+    page.once("dialog", (d) => d.accept());
+    await rowAction(page, t, "Delete");
+    await expect(page.getByTestId("reminder").filter({ hasText: t })).toHaveCount(0);
   }
   await logout(page);
 });

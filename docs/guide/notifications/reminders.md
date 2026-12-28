@@ -18,14 +18,48 @@ window, read-only. **Budget Users and Auditors** see Due organization reminders 
 it, attachments), read-only. Personal reminders are only ever seen by their owner. See also
 **Users → Roles and responsibilities**.
 
+**Who it's for** (2.7.0, organization reminders, set by Budget Managers): **Everyone** (the default) or one role —
+Budget Managers, Register Users, Budget Users or Auditors. A reminder for one role is Due, in the bell and on the
+Dashboard only for people with that role, and they resolve it (Budget Users and Auditors can resolve a reminder only
+when it's for their role). It shows *For Register Users* (and so on) next to its title. Budget Managers' **Due** and
+**Resolved** tabs have **Show**: *Mine* (for Everyone and Budget Managers, the default), *Assigned to others* — to
+change one's details, links or steps — or *All*; Scheduled and Upcoming list every organization reminder, as before.
+A repeating reminder keeps its role. Like the other required fields, it can be changed until the reminder is Due.
+
 1. **New reminder** (Budget Managers and Register Users).
 2. Enter what, the due date, how many days before to show it, details and an optional link to a Fiscal Year, budget or
    account.
-3. Budget Managers can make it for the **whole organization** and make it **repeat** (every N days, weeks, months or
-   years, optionally until a date).
+3. Budget Managers can make it for the **whole organization** and make it **repeat** (see *Repeating reminders*
+   below).
 
 **Resolve** (with an optional note) clears it; a repeating one then creates the next. A resolved reminder can be
 **reopened**.
+
+**Repeating reminders** (organization reminders only). Choose **Repeat → Repeats**, then a **Pattern**:
+- **Every N days, weeks, months or years** — e.g. every 3 months. The first one is due on the **Due date**.
+- **On a weekday of the month** (2.7.0) — the first, second, third, fourth or **last** of a weekday, every N months.
+  Example: *the fourth Friday of every month*, or *the last Monday of every 3 months*.
+- **On certain days of the week** (2.7.0) — tick the days, every N weeks. Example: *every Monday and Thursday*, or
+  *every 2 weeks on Tuesday*.
+- **On the last day of the month** (2.7.0) — always the month's last day (the 28th, 29th, 30th or 31st), every N
+  months.
+
+For the three new patterns the date field is called **Starts on**: the first reminder is the first matching date on or
+after it. Starting on 1 January for *the fourth Friday*, the first one is due on the fourth Friday of January.
+
+**Ends** (2.7.0): **Never**, **On a date**, or **After a number of times** (counting the first one). *12 times* every
+month is a year's worth.
+
+**Weekdays only** (2.7.0): a reminder that would fall on a **Saturday or Sunday** is due the **Friday before** instead.
+Only that one moves; the next is back on the pattern. Example: *the last day of every month, weekdays only* — Sunday
+31 January is due Friday 29 January, and the next is due Sunday 28 February → Friday 26 February, then Wednesday
+31 March as usual. **Show days before** counts from the moved date, so it shows the same number of days ahead. Holidays
+aren't taken into account. With *On certain days of the week*, Saturday and Sunday can't be ticked together with
+weekdays only.
+
+The reminder says its pattern in words, for example *Repeats on the fourth Friday of every month, weekdays only, 12
+times*. The next one is always counted from the series' first date, never from the day a reminder was resolved, so the
+dates don't drift.
 
 **Web links** (2.7.0). Two ways to point a reminder at a web page, such as a filing portal or the bank's statements
 page:

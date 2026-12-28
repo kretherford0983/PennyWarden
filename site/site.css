@@ -66,6 +66,10 @@ summary { cursor: pointer; color: var(--link); }
 footer { border-top: 1px solid var(--line); padding: 24px; text-align: center; }
 footer p { margin: 4px 0; }
 footer img { vertical-align: -3px; }
+/* 2.7.0: "Also added since 2.4" - smaller cards under the What's new spotlight */
+.recent-h { margin: 36px 0 4px; font-size: 1.2em; }
+.recent { border-bottom: 0; padding-top: 12px; }
+.recent .tag { margin: 0 0 8px; }
 @media (max-width: 860px) {
   .hero, .feature, .three, .cards, .facts, .pair { grid-template-columns: 1fr; }
   .feature:nth-child(odd) img { order: 0; }

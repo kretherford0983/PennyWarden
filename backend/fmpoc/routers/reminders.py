@@ -20,8 +20,9 @@ viewer = require("reminder.view")
 @router.get("")
 def list_reminders(view: Literal["due", "soon", "upcoming", "resolved"] = "due",
                    range: Literal["3m", "6m", "9m", "fy_this", "fy_last", "fy_2", "all"] = "3m",   # 2.7.0 (#644)
+                   who: Literal["mine", "others", "all"] = "mine",                                 # 2.7.0 (#643)
                    db: Session = Depends(get_db), ctx: Ctx = Depends(viewer)):
-    return svc.listing(db, ctx, view, range)
+    return svc.listing(db, ctx, view, range, who)
 
 
 @router.get("/resolved-ranges")
