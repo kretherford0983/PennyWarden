@@ -2,7 +2,18 @@
 
 Versions are `Breaking.Major.Minor` from 1.6.0 (docs/branching.md).
 
-## 2.6.1 — unreleased
+## 2.6.2 — unreleased
+A security hotfix: es-toolkit 1.54.0.
+
+### Security
+- **CVE-2026-144776** (GHSA-mc5p-3gj7-h877) in **es-toolkit** (used by the charts), fixed in **1.53.1**: crafted options
+  to its `template` function could run arbitrary JavaScript in the page. PennyWarden doesn't call that function, but
+  the vulnerable code shipped in the page's bundle.
+
+### Dependencies
+- es-toolkit 1.52.0 → 1.54.0. `THIRD-PARTY-NOTICES.txt` updated.
+
+## 2.6.1 — 2026-12-15
 A security hotfix: pypdf 7.3.1.
 
 ### Security
