@@ -83,7 +83,7 @@ JavaScript packages (web interface):
   d3-time-format 4.1.1 - ISC
   d3-timer 3.0.2 - ISC
   decimal.js-light 2.5.1 - MIT
-  es-toolkit 1.52.0 - MIT
+  es-toolkit 1.54.0 - MIT
   eventemitter3 5.0.4 - MIT
   immer 11.1.18 - MIT
   internmap 2.0.3 - ISC
@@ -8783,7 +8783,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ----------------------------------------------------------------------------------------------------
 
-es-toolkit 1.52.0
+es-toolkit 1.54.0
 License: MIT
 Source: https://es-toolkit.dev
 
