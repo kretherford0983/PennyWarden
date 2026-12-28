@@ -206,8 +206,8 @@ in depth: [docs/check-printing.md](docs/check-printing.md). The notes for earlie
 - [docs/implementation-notes.md](docs/implementation-notes.md) — design decisions, including every change request (§1a)
 - [docs/ui-standards.md](docs/ui-standards.md) — UI standards every screen follows: form rows, control heights, action bars
 - [CHANGELOG.md](CHANGELOG.md) — what changed in each version
-- `scripts/demo_data.py` and `scripts/readme_screenshots.mjs` — fill a new, empty installation with a made-up
-  organization and retake the screenshots on this page; `scripts/macos_install_mockups.mjs` redraws the
+- `scripts/demo_data.py`, `scripts/docs_data.py` and `scripts/readme_screenshots.mjs` — fill a new, empty installation
+  with a made-up organization and retake the screenshots on this page and the website; `scripts/macos_install_mockups.mjs` redraws the
   illustrations of [docs/install-macos.md](docs/install-macos.md)
 - [docs/test-data.md](docs/test-data.md) — the private test data set: a workflow-built, encrypted backup of a made-up
   organization for refreshing a test server (`scripts/demo_data.py --profile test`)

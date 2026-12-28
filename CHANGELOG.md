@@ -17,6 +17,10 @@ reminder's budget link following into the next Fiscal Year.
 - The user guide's *The first start* is rewritten step by step, with a picture of each step.
 
 ### Website
+- **The README and website pictures are retaken** (#688): `scripts/readme_screenshots.mjs` is brought up to date with
+  the demo's sign-ins and pages, now also takes the Invoices and *What's new* pictures, and reports any picture it
+  can't take. Retaking the pictures is now a step before each feature release (`docs/branching.md`). The private test
+  data set's reminders use the 2.7 repeat patterns and role assignment.
 - **pennywarden.org** has a *What's new* section: the 2.7 reminders, Required documentation and the step-by-step setup,
   with new pictures from the made-up demo organization, plus what 2.5 and 2.6 added. The demo organization gains a few
   reminders with the new repeat patterns.
