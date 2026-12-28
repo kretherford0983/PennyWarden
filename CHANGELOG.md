@@ -43,10 +43,11 @@ resolving, attachments when resolving, and a repeating reminder's budget link fo
 ### Dependencies
 - **Web page:** React 18.3.1 → 19.3.1, React DOM 18.3.1 → 19.3.1 (#598). `THIRD-PARTY-NOTICES.txt` is
   regenerated.
-- **Server:** FastAPI 0.165.1 → 0.168.0, google-re2 1.1.20251105 → 1.1.20261208, PyOTP 2.12.4 → 2.12.5, Uvicorn
-  0.55.0 → 0.56.0.
-- **Build tools** (not shipped): TypeScript 5.9.3 → 7.0.2, @types/react 18.3.12 → 19.3.3, @types/react-dom 18.3.1 →
-  19.3.0, Vite 8.4.1 → 8.4.2, Playwright 1.65.2 → 1.66.0, pytest-xdist 3.8.0 → 3.9.0.
+- **Server:** FastAPI 0.165.1 → 0.168.3, Starlette 1.10.0 → 1.11.2, Uvicorn 0.55.0 → 0.58.0, python-multipart
+  0.0.34 → 0.0.37, pypdf 7.3.1 → 7.4.2, XlsxWriter 3.3.5 → 3.3.7, google-re2 1.1.20251105 → 1.1.20261208, PyOTP
+  2.12.4 → 2.12.5.
+- **Build tools** (not shipped): TypeScript 5.9.3 → 7.1.2, @types/react 18.3.12 → 19.3.4, @types/react-dom 18.3.1 →
+  19.3.0, Vite 8.4.1 → 8.4.4, Playwright 1.65.2 → 1.66.1, pytest-xdist 3.8.0 → 3.9.0.
 
 ## 2.6.2 — 2026-12-28
 A security hotfix: es-toolkit 1.54.0.
