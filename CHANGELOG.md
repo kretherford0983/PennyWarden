@@ -40,11 +40,6 @@ resolving, attachments when resolving, and a repeating reminder's budget link fo
 - **A demo reset that fails now says so** on the page instead of reloading as if it had worked (#243). The end-to-end
   test of the demo now waits for the reset to finish and reports the demo server's log if signing in fails.
 
-### Security
-- **CVE-2026-144776** (GHSA-mc5p-3gj7-h877) in **es-toolkit** (used by the charts), fixed in **1.53.1**: crafted options
-  to its `template` function could run arbitrary JavaScript in the page. PennyWarden doesn't call that function, but
-  the vulnerable code shipped in the page's bundle. es-toolkit 1.52.0 → 1.54.0.
-
 ### Dependencies
 - **Web page:** React 18.3.1 → 19.3.1, React DOM 18.3.1 → 19.3.1 (#598). `THIRD-PARTY-NOTICES.txt` is
   regenerated.
