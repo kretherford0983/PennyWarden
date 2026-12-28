@@ -3,10 +3,43 @@
 Versions are `Breaking.Major.Minor` from 1.6.0 (docs/branching.md).
 
 ## 2.7.0 — unreleased
-The monthly dependency update, React 19 and TypeScript 7, and reminder improvements: web links, editing after
-resolving, attachments when resolving, and a repeating reminder's budget link following into the next Fiscal Year.
+The monthly dependency update, React 19 and TypeScript 7, Required documentation settings, and reminder
+improvements: more repeat patterns, web links, editing after resolving, attachments when resolving, and a repeating
+reminder's budget link following into the next Fiscal Year.
+
+### Setup
+- **The first start is now a few short steps, one topic each** (#683), so each choice gets read: Welcome (or restore a
+  backup) → Administrator account (saying who this account is on a computer or a server) → Organization details
+  (address, phone, email, EIN and an optional logo) → Required documentation → Optional modules → Backups (the
+  reminder) → Review. **Nothing is saved until Initialize**, which saves everything together; a choice that can't be
+  saved saves nothing and goes back to its step. **Back** and **Change** fix anything; each step has **Help with this
+  step**, which opens its user guide page.
+- The user guide's *The first start* is rewritten step by step, with a picture of each step.
+
+### Website
+- **pennywarden.org** has a *What's new* section: the 2.7 reminders, Required documentation and the step-by-step setup,
+  with new pictures from the made-up demo organization, plus what 2.5 and 2.6 added. The demo organization gains a few
+  reminders with the new repeat patterns.
+
+### Required documentation
+- **An organization can choose which documents are required to approve and close a Fiscal Year** (#673). New in
+  System/About → General and on the setup screen: **Budget Approval** — Audit Approval Documentation; **Fiscal Year
+  Closure** — Audit Signoff and Uncleared Transactions. All three are checked by default, which works as before.
+  Unchecking one turns its blocker into a warning, for a small organization with no audit body.
+- A year approved or closed without a requirement records it; the Fiscal Year page, the Close report and the Audit
+  Log say so. The Fiscal Year page's "Required…" notes follow the settings.
+- Unchecking Uncleared Transactions shows a strong warning and needs **ALLOW UNCLEARED** typed to confirm. A transaction
+  left uncleared at closing can still get its Clear/Post Date once (**Set clear date…** in the register); nothing else
+  about it can change.
+- Database: migration `0096_required_documentation`.
 
 ### Reminders
+- **More ways to repeat an organization reminder** (#642): on a weekday of the month (the first to fourth, or the
+  last — e.g. the fourth Friday), on certain days of the week (e.g. every Monday and Thursday), or on the last day of the
+  month, each every N months or weeks. A repeating reminder can now **end after a number of times**, as well as on a
+  date. **Weekdays only** moves a reminder that falls on a Saturday or Sunday to the Friday before (that one only; it
+  shows the same number of days ahead). The reminder says its pattern in words. Database: migration
+  `0097_reminder_repeat_patterns`.
 - **A repeating reminder's budget or Fiscal Year link follows the years** (#626). Each new occurrence links to the
   budget that continues the linked one in the occurrence's Fiscal Year (Historic Budget Traceability), even when it was
   renumbered or renamed, and a Fiscal Year link moves to that year. If that year isn't created yet, the link moves when
@@ -31,6 +64,10 @@ resolving, attachments when resolving, and a repeating reminder's budget link fo
   the role, not the tab.
 - **Resolved reminders by date** (#644): the Resolved tab shows the last 3 months, and **Resolved in** switches to the
   last 6 or 9 months, a Fiscal Year (this, last, the year before) or All.
+- **A reminder for one role** (#643). Budget Managers can set *Who it's for* on an organization reminder: Everyone or one
+  role. It's then Due, in the bell and on the Dashboard only for that role, and that role resolves it — Budget Users
+  and Auditors included, for reminders assigned to them. Budget Managers find the others under **Show → Assigned to
+  others**; Auditors see every resolved organization reminder.
 
 ### Demo
 - **A demo reset that fails now says so** on the page instead of reloading as if it had worked (#243). The end-to-end
@@ -39,10 +76,11 @@ resolving, attachments when resolving, and a repeating reminder's budget link fo
 ### Dependencies
 - **Web page:** React 18.3.1 → 19.3.1, React DOM 18.3.1 → 19.3.1 (#598). `THIRD-PARTY-NOTICES.txt` is
   regenerated.
-- **Server:** FastAPI 0.165.1 → 0.168.0, google-re2 1.1.20251105 → 1.1.20261208, PyOTP 2.12.4 → 2.12.5, Uvicorn
-  0.55.0 → 0.56.0.
-- **Build tools** (not shipped): TypeScript 5.9.3 → 7.0.2, @types/react 18.3.12 → 19.3.3, @types/react-dom 18.3.1 →
-  19.3.0, Vite 8.4.1 → 8.4.2, Playwright 1.65.2 → 1.66.0, pytest-xdist 3.8.0 → 3.9.0.
+- **Server:** FastAPI 0.165.1 → 0.168.3, Starlette 1.10.0 → 1.11.2, Uvicorn 0.55.0 → 0.58.0, python-multipart
+  0.0.34 → 0.0.37, pypdf 7.3.1 → 7.4.2, XlsxWriter 3.3.5 → 3.3.7, google-re2 1.1.20251105 → 1.1.20261208, PyOTP
+  2.12.4 → 2.12.5.
+- **Build tools** (not shipped): TypeScript 5.9.3 → 7.1.2, @types/react 18.3.12 → 19.3.4, @types/react-dom 18.3.1 →
+  19.3.0, Vite 8.4.1 → 8.4.4, Playwright 1.65.2 → 1.66.1, pytest-xdist 3.8.0 → 3.9.0.
 
 ## 2.6.2 — 2026-12-28
 A security hotfix: es-toolkit 1.54.0.

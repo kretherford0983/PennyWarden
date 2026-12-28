@@ -175,8 +175,9 @@ to the report or page it needs.
 | **Linux server (multiple users)** | `curl -fsSL https://github.com/kretherford0983/PennyWarden/releases/latest/download/install.sh \| sudo bash` — installs or upgrades a systemd service; put an HTTPS reverse proxy in front of it. |
 | **Windows server (multiple users)** | `install-windows-server.ps1` from the latest release (PowerShell as Administrator) installs or upgrades PennyWarden as a Windows service, with HTTPS through Caddy or behind a Cloudflare Tunnel — [Windows server guide](docs/install-windows-server.md). |
 
-The first start shows the **Initialization Wizard** (organization name, administrator account). There are no
-default credentials. Details, HTTPS, Docker and moving data between machines: [docs/deployment.md](docs/deployment.md).
+The first start shows the **Initialization Wizard**: a few short steps for the administrator account, the organization,
+required documentation, optional modules and the backup reminder, saved together at the end. There are no default
+credentials. Details, HTTPS, Docker and moving data between machines: [docs/deployment.md](docs/deployment.md).
 Upgrades never touch your data or configuration: [docs/upgrade.md](docs/upgrade.md). **Make encrypted backups
 regularly** (System/About → Backups → Backup / Restore) and keep them off the machine: [docs/backup-restore.md](docs/backup-restore.md).
 

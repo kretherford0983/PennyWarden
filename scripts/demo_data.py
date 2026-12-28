@@ -357,6 +357,18 @@ def main(base: str) -> dict:
         "tasks": [{"title": "Run the year-end audit report", "function_id": "report:audit"},
                   {"title": "Email the report to the City Clerk", "contact_kind": "POSITION",
                    "contact_position": "City Clerk"}]})
+    # 2.7.0 (#642, #643, #625): repeat patterns, a reminder for one role, a web link (all made up)
+    bm.post("/api/reminders", {"scope": "ORGANIZATION", "title": "Board packet to the secretary",
+                               "due_date": today.isoformat(), "notify_days_before": 7, "repeat_every": 1,
+                               "repeat_unit": "NTH_WEEKDAY", "repeat_nth": 4, "repeat_weekdays": [4],
+                               "repeat_weekdays_only": True, "repeat_count": 12})
+    bm.post("/api/reminders", {"scope": "ORGANIZATION", "title": "Deposit the weekend collections",
+                               "due_date": today.isoformat(), "repeat_every": 1, "repeat_unit": "WEEKDAYS",
+                               "repeat_weekdays": [0], "assigned_role": "REGISTER_USER",
+                               "web_links": [{"label": "Bank deposit hours", "url": "https://bank.example.org/hours"}]})
+    bm.post("/api/reminders", {"scope": "ORGANIZATION", "title": "Month-end close checklist",
+                               "due_date": today.isoformat(), "notify_days_before": 3, "repeat_every": 1,
+                               "repeat_unit": "MONTH_END", "repeat_weekdays_only": True})
     bm.post("/api/reminders", {"scope": "ORGANIZATION", "title": "Renew the liability insurance",
                                "due_date": (today + dt.timedelta(days=75)).isoformat(), "notify_days_before": 30,
                                "repeat_every": 1, "repeat_unit": "YEAR"})

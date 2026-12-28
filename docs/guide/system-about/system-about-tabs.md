@@ -4,7 +4,8 @@ Administrators look after the installation here; Auditors and financial users se
 its own address.
 - **About** — version and build, license, the update check (**Check now**).
 - **General** — the **organization** (name, address, phone, email, EIN), the
-  [Organization logos](organization-logos.md) and the **Optional modules**.
+  [Organization logos](organization-logos.md), the **Optional modules** and
+  [Required documentation](required-documentation.md).
 - **Settings** — every setting in effect and where it comes from. On a server, security and session settings can be
   changed here; **Update channel** chooses which releases the update notice reports; **Email** sets up the mail server.
 - **Branding** — see [Branding](branding.md).

@@ -223,6 +223,7 @@ export default function Register() {
 function TxnDetail({ t, manage, canPrintChecks, paymentDocuments, onPrintCheck, canDonations, onDonation, onEdit, onVoid, onVoidDate, onVoidCheck, onChanged }: { t: any; manage: boolean; canPrintChecks: boolean; paymentDocuments: boolean; onPrintCheck: () => void; canDonations: boolean; onDonation: () => void; onEdit: () => void; onVoid: () => void; onVoidDate: () => void; onVoidCheck: () => void; onChanged: () => void }) {
   const [note, setNote] = useState("");
   const [err, setErr] = useState<unknown>(null);
+  const [clearing, setClearing] = useState(false);     // 2.7.0 (#673)
   const editable = manage && t.status === "ACTIVE" && !t.closed_fiscal_year_protected;
   const addNote = async (e: FormEvent) => {
     e.preventDefault();
@@ -242,7 +243,8 @@ function TxnDetail({ t, manage, canPrintChecks, paymentDocuments, onPrintCheck, 
         {t.notes ? <><dt>Notes</dt><dd className="pre">{t.notes}</dd></> : null}
         {t.transfer ? <><dt>Transfer</dt><dd>{t.transfer.direction === "OUT" ? "To" : "From"} {t.transfer.counterpart_account?.label} (transaction #{t.transfer.counterpart_transaction_id}). Voiding either side voids both.</dd></> : null}
         {t.no_attachment ? <><dt>Documentation</dt><dd>No attachment will be provided{t.no_attachment_reason ? `: ${t.no_attachment_reason}` : ""}</dd></> : null}
-        {t.closed_fiscal_year_protected ? <><dt>Protection</dt><dd>Affects a Closed Fiscal Year – financial fields are immutable.</dd></> : null}
+        {t.closed_fiscal_year_protected ? <><dt>Protection</dt><dd>Affects a Closed Fiscal Year – financial fields are immutable.{t.clearable_after_close
+          ? " It was uncleared when the year was closed (allowed by the organization's settings), so its Clear/Post Date can still be set." : ""}</dd></> : null}
       </dl>
       <table className="table compact">
         <thead><tr><th>Fiscal Year</th><th>Budget</th><th>Entity</th><th>Invoice #</th><th>Description</th><th className="num">Amount</th><th>Review</th><th>Notes</th><th>Docs</th></tr></thead>
@@ -274,9 +276,11 @@ function TxnDetail({ t, manage, canPrintChecks, paymentDocuments, onPrintCheck, 
         {/* 2.1.0 (#312): Donations module - a deposit's donation lines and receipts (void deposits show their receipts as void) */}
         {canDonations && t.transaction_type === "DEPOSIT" && !t.transfer ? <button onClick={onDonation}>Donation receipt…</button> : null}
         {editable ? <button className="danger" onClick={onVoid}>Void…</button> : null}
+        {manage && t.clearable_after_close ? <button onClick={() => setClearing(true)}>Set clear date…</button> : null}
         {manage && t.status === "VOID" && !t.closed_fiscal_year_protected ? <button onClick={onVoidDate}>Correct date…</button> : null}
         {manage && t.status === "VOID" && t.transaction_type === "WITHDRAWAL" && !t.transfer && !t.closed_fiscal_year_protected ? <button onClick={onVoidCheck}>Correct check number…</button> : null}
       </div>
+      {clearing ? <ClearAfterClose t={t} onClose={() => setClearing(false)} onDone={() => { setClearing(false); onChanged(); }} /> : null}
       <Attachments ownerType="transaction" ownerId={t.id} canUpload={manage} canRemove={editable} canReorder={manage && !t.closed_fiscal_year_protected && t.status !== "DELETED"} title="Transaction attachments" />
       {t.allocations.length > 1 ? t.allocations.map((a: any) => (
         <Attachments key={a.id} ownerType="allocation" ownerId={a.id} canUpload={manage} canRemove={editable} canReorder={manage && !t.closed_fiscal_year_protected && t.status !== "DELETED"} title={allocationLabel(t, a)} />
@@ -649,6 +653,30 @@ function VoidForm({ txn, onClose, onSaved }: any) {
         <Field label="Void reason (required)"><textarea required value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
         <Field label='Type VOID to confirm'><input value={typed} onChange={(e) => setTyped(e.target.value)} /></Field>
         <div className="actions"><button type="button" onClick={onClose}>Cancel</button><button className="primary danger" type="submit" disabled={typed !== "VOID" || !reason.trim()}>Void transaction</button></div>
+      </GuardedForm>
+    </Modal>
+  );
+}
+
+// 2.7.0 (#673, BR-REQDOC-004): the one change allowed on a transaction left uncleared when its Fiscal Year was closed
+function ClearAfterClose({ t, onClose, onDone }: { t: any; onClose: () => void; onDone: () => void }) {
+  const [date, setDate] = useState(todayIso());
+  const [err, setErr] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true); setErr(null);
+    try { await api.patch(`/api/transactions/${t.id}`, { clear_date: date }); onDone(); } catch (x) { setErr(x); } finally { setBusy(false); }
+  };
+  return (
+    <Modal title={`Set clear date — transaction #${t.id}`} onClose={onClose}>
+      <GuardedForm onSubmit={submit}>
+        <ErrorBox error={err} />
+        <p>This transaction's Fiscal Year was closed while it was still uncleared. Only its Clear/Post Date can be set, once; the
+          change is recorded in the audit log.</p>
+        <Field label="Clear/Post Date"><input type="date" required min={t.transaction_date} value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+        <div className="actions"><button type="button" onClick={onClose}>Cancel</button><button className="primary" type="submit" disabled={busy || !date}>Set clear date</button></div>
       </GuardedForm>
     </Modal>
   );

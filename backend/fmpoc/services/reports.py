@@ -813,9 +813,15 @@ def build_audit_report(db: Session, ctx, settings, fy: FiscalYear, account_id: i
                          P(money(w), "cellr")])
         f += [Spacer(1, 4), _grid(data, [3.4 * inch, 1.0 * inch, 1.3 * inch, 1.3 * inch])]
     f += [Spacer(1, 8), PM("Closure readiness", "h2")]
+    from . import required_docs        # 2.7.0 (#673, BR-REQDOC-003): approved / closed under a relaxed requirement
+    relaxed = (required_docs.relaxed_lines(fy.approved_requirements, "approved")
+               + required_docs.relaxed_lines(fy.closed_requirements, "closed"))
     if fy.status == "CLOSED":
         items = [f"The Fiscal Year is closed ({fy.closed_at:%Y-%m-%d %H:%M} UTC by {users.get(fy.closed_by_user_id, '?')})."
-                 if fy.closed_at else "The Fiscal Year is closed."]
+                 if fy.closed_at else "The Fiscal Year is closed."] + relaxed
+    elif relaxed:
+        items = relaxed + ([f"Blocker: {b['message']}" for b in check["blockers"]]
+                           + [f"Warning: {w['message']}" for w in check["warnings"]])
     else:
         items = ([f"Blocker: {b['message']}" for b in check["blockers"]]
                  + [f"Warning: {w['message']}" for w in check["warnings"]])
@@ -855,6 +861,8 @@ def build_audit_report(db: Session, ctx, settings, fy: FiscalYear, account_id: i
         if fy.approval_no_attachment and not any(a.document_type == "APPROVAL" for a in fy_atts):
             f.append(P("Approval document: none — the Fiscal Year is marked as having no approval document"
                        + (f" ({fy.approval_no_attachment_reason})." if fy.approval_no_attachment_reason else "."), "body"))
+        for line in relaxed:            # 2.7.0 (#673): e.g. "Closed without an Audit Signoff: not required by ..."
+            f.append(P(line, "body"))
         if not fy_atts:
             f.append(P("No Fiscal Year documents are attached.", "body"))
         counts: dict[str, int] = {}

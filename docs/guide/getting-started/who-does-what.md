@@ -4,7 +4,7 @@ person several roles.
 
 | Role | Does |
 |---|---|
-| **Administrator** | Users and roles, the Audit Log, System/About (settings, backups, optional modules, letter and check setup). Never sees financial data. |
+| **Administrator** | Users and roles, the Audit Log, System/About (settings, backups, optional modules, required documentation, letter and check setup). Never sees financial data. |
 | **Budget Manager** | Fiscal Years, budgets, bank accounts and Financial Institutions; approves and closes Fiscal Years. Sees the Register but does not enter transactions. |
 | **Budget Admin** | With Budget Manager: may delete a budget of a Fiscal Year that is not approved yet, and change a balance in a closed year. |
 | **Budget User** | Looks at the financial information; changes nothing. |
