@@ -16,6 +16,11 @@ reminder's budget link following into the next Fiscal Year.
   step**, which opens its user guide page.
 - The user guide's *The first start* is rewritten step by step, with a picture of each step.
 
+### Website
+- **pennywarden.org** has a *What's new* section: the 2.7 reminders, Required documentation and the step-by-step setup,
+  with new pictures from the made-up demo organization, plus what 2.5 and 2.6 added. The demo organization gains a few
+  reminders with the new repeat patterns.
+
 ### Required documentation
 - **An organization can choose which documents are required to approve and close a Fiscal Year** (#673). New in
   System/About → General and on the setup screen: **Budget Approval** — Audit Approval Documentation; **Fiscal Year

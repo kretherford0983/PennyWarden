@@ -431,7 +431,8 @@ function ReminderForm({ current, onClose, onSaved }: { current: any; onClose: ()
                       onChange={() => toggleDay(i)} /> {n.slice(0, 3)}</label>))}</div>
                 </fieldset>
               ) : null}
-              <Field label="Every"><input type="number" required min={1} max={v.pattern === "INTERVAL" ? 365 : 120} value={v.repeat_every} onChange={set("repeat_every")} /></Field>
+              <Field label="Every" hint={v.pattern === "INTERVAL" ? undefined : v.pattern === "WEEKDAYS" ? (many ? "weeks" : "week") : (many ? "months" : "month")}>
+                <input type="number" required min={1} max={v.pattern === "INTERVAL" ? 365 : 120} value={v.repeat_every} onChange={set("repeat_every")} /></Field>
               {v.pattern === "INTERVAL" ? (
                 <Field label="Period">
                   <select value={v.repeat_unit} onChange={set("repeat_unit")}>
@@ -439,7 +440,7 @@ function ReminderForm({ current, onClose, onSaved }: { current: any; onClose: ()
                     <option value="MONTH">{many ? "months" : "month"}</option><option value="YEAR">{many ? "years" : "year"}</option>
                   </select>
                 </Field>
-              ) : <p className="hint">{v.pattern === "WEEKDAYS" ? (many ? "weeks" : "week") : (many ? "months" : "month")}</p>}
+              ) : null}
             </div>
           ) : null}
           {repeats ? (
