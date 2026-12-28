@@ -233,8 +233,10 @@ scrubbed diagnostics file from System/About.
 
 ## 6. First sign-in
 
-Open `https://books.example.org` in a browser. The **Initialization Wizard** asks for the organization's name and
-the first Administrator, who then sets up two-step verification (an authenticator app) and three security questions.
+Open `https://books.example.org` in a browser. The **Initialization Wizard** takes you through the first
+Administrator, the organization's details, required documentation, optional modules and the backup reminder, one step
+each, and saves them together when you choose **Initialize**. The Administrator then sets up two-step verification (an
+authenticator app) and three security questions.
 Then create the other users under **Users**.
 
 ## 7. Backups

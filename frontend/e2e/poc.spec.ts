@@ -105,16 +105,71 @@ async function createUser(page: Page, username: string, roleLabel: string) {
   await expect(page.getByRole("cell", { name: username, exact: true })).toBeVisible();
 }
 
+/** 2.7.0 (#683): the first start, stage by stage, with the defaults (only the organization's name). Ends after Initialize. */
+async function initWizard(page: Page, orgName: string) {
+  await expect(page.getByRole("heading", { name: "Welcome to PennyWarden" })).toBeVisible();
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("heading", { name: "Administrator account" })).toBeVisible();
+  await page.getByLabel("First name").fill("Pat");
+  await page.getByLabel("Last name").fill("Example");
+  await page.getByLabel("Username").fill("admin");
+  await page.getByLabel("Email address").fill("admin@example.org");
+  await page.getByLabel("Password", { exact: true }).fill(PW);
+  await page.getByLabel("Password confirmation").fill(PW);
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByLabel("Organization name").fill(orgName);
+  for (const h of ["Organization details", "Required documentation", "Optional modules", "Backups"]) {
+    await expect(page.getByRole("heading", { name: h })).toBeVisible();
+    await page.getByRole("button", { name: "Next" }).click();
+  }
+  await expect(page.getByRole("heading", { name: "Review and initialize" })).toBeVisible();
+  await page.getByRole("button", { name: "Initialize" }).click();
+}
+
 test("AC-INIT-001..007: fresh install wizard bootstraps a working Administrator", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Initialization Wizard" })).toBeVisible();
-  await page.getByLabel("Organization / Workspace Name").fill("E2E Org");
-  await page.getByLabel("Administrator First Name").fill("Pat");
-  await page.getByLabel("Administrator Last Name").fill("Example");
-  await page.getByLabel("Administrator Username").fill("admin");
-  await page.getByLabel("Administrator Email Address").fill("admin@example.org");
+  // 2.7.0 (#683): one topic per step; nothing saved until Initialize; Help opens the guide; Back keeps what was typed
+  await expect(page.getByRole("heading", { name: "Welcome to PennyWarden" })).toBeVisible();
+  await expect(page.getByTestId("setup-step")).toHaveText("Step 1 of 7");
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByTestId("setup-step")).toHaveText("Step 2 of 7");
+  await expect(page.getByText("On this computer, the first user holds every role")).toBeVisible();
+  await page.getByRole("button", { name: "Help with this step" }).click();
+  await expect(page.getByRole("dialog", { name: "Who does what" })).toBeVisible();
+  await page.getByRole("dialog", { name: "Who does what" }).getByRole("button", { name: "Close" }).click();
+  await page.getByLabel("First name").fill("Pat");
+  await page.getByLabel("Last name").fill("Example");
+  await page.getByLabel("Username").fill("admin");
+  await page.getByLabel("Email address").fill("admin@example.org");
   await page.getByLabel("Password", { exact: true }).fill(PW);
-  await page.getByLabel("Password Confirmation").fill(PW);
+  await page.getByLabel("Password confirmation").fill(PW + "x");
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("alert")).toContainText("do not match");
+  await page.getByLabel("Password confirmation").fill(PW);
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByLabel("Organization name").fill("E2E Org");
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect(page.getByLabel("Username")).toHaveValue("admin");
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByLabel("Organization name")).toHaveValue("E2E Org");
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("heading", { name: "Required documentation" })).toBeVisible();
+  await page.getByLabel("Uncleared Transactions").click();                 // the typed confirmation is asked here too
+  await page.getByRole("dialog", { name: "Allow closing with uncleared transactions?" }).getByRole("button", { name: "Keep it required" }).click();
+  await expect(page.getByLabel("Uncleared Transactions")).toBeChecked();
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("heading", { name: "Optional modules" })).toBeVisible();
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByLabel(/Remind Administrators after/)).toHaveValue("7");
+  await page.getByRole("button", { name: "Next" }).click();
+  const review = page.getByTestId("setup-review");
+  await expect(review).toContainText("Pat Example (admin, admin@example.org)");
+  await expect(review).toContainText("E2E Org");
+  await expect(review).toContainText("Uncleared Transactions: required");
+  await expect(review).toContainText("None (can be turned on later)");
+  await page.getByRole("button", { name: "Change Backup reminder" }).click();
+  await expect(page.getByRole("heading", { name: "Backups" })).toBeVisible();
+  await page.getByRole("button", { name: "Next" }).click();
   await page.getByRole("button", { name: "Initialize" }).click();
   await expect(page.getByRole("heading", { name: "Choose your security questions" })).toBeVisible();
   await page.screenshot({ path: "e2e-screenshots/light-security-questions.png", fullPage: true });
@@ -1528,7 +1583,7 @@ test("CR-024: a new installation is set up from the backup in the initialization
       await new Promise((r) => setTimeout(r, 250));
     }
     await page.goto(base + "/");
-    await expect(page.getByRole("heading", { name: "Initialization Wizard" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Welcome to PennyWarden" })).toBeVisible();
     await page.getByRole("button", { name: "Restore from a backup instead" }).click();
     await page.getByLabel("Backup file (.fmbak)").setInputFiles(backupFile);
     await page.getByLabel("Backup passphrase").fill("not the passphrase");
@@ -1564,14 +1619,7 @@ test("#231: a server in testing mode shows the banner everywhere and the Testing
       await new Promise((r) => setTimeout(r, 250));
     }
     await page.goto(base + "/");
-    await page.getByLabel("Organization / Workspace Name").fill("Test Server Org");
-    await page.getByLabel("Administrator First Name").fill("Pat");
-    await page.getByLabel("Administrator Last Name").fill("Example");
-    await page.getByLabel("Administrator Username").fill("admin");
-    await page.getByLabel("Administrator Email Address").fill("admin@example.org");
-    await page.getByLabel("Password", { exact: true }).fill(PW);
-    await page.getByLabel("Password Confirmation").fill(PW);
-    await page.getByRole("button", { name: "Initialize" }).click();
+    await initWizard(page, "Test Server Org");   // 2.7.0 (#683): the setup in stages
     const secret = (await page.getByTestId("mfa-secret").textContent())!.replace(/\s/g, "");
     await page.getByLabel("Code from the app").fill(totp(secret));
     await page.getByRole("button", { name: "Turn on two-step verification" }).click();
@@ -3200,14 +3248,7 @@ test("v1.5.0: a bookmarked page leads to the dashboard address, two-step setup/v
       await cdp.send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.E2E_THROTTLE) });
     }
     await page.goto(base + "/about");
-    await page.getByLabel("Organization / Workspace Name").fill("Server Org");
-    await page.getByLabel("Administrator First Name").fill("Pat");
-    await page.getByLabel("Administrator Last Name").fill("Example");
-    await page.getByLabel("Administrator Username").fill("admin");
-    await page.getByLabel("Administrator Email Address").fill("admin@example.org");
-    await page.getByLabel("Password", { exact: true }).fill(PW);
-    await page.getByLabel("Password Confirmation").fill(PW);
-    await page.getByRole("button", { name: "Initialize" }).click();
+    await initWizard(page, "Server Org");   // 2.7.0 (#683): the setup in stages
     await expect(page.getByRole("heading", { name: "Set up two-step verification" })).toBeVisible();
     await expect(page).toHaveURL(base + "/");
     const secret = (await page.getByTestId("mfa-secret").textContent())!.replace(/\s/g, "");

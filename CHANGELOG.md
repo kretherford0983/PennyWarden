@@ -7,6 +7,15 @@ The monthly dependency update, React 19 and TypeScript 7, Required documentation
 improvements: more repeat patterns, web links, editing after resolving, attachments when resolving, and a repeating
 reminder's budget link following into the next Fiscal Year.
 
+### Setup
+- **The first start is now a few short steps, one topic each** (#683), so each choice gets read: Welcome (or restore a
+  backup) → Administrator account (saying who this account is on a computer or a server) → Organization details
+  (address, phone, email, EIN and an optional logo) → Required documentation → Optional modules → Backups (the
+  reminder) → Review. **Nothing is saved until Initialize**, which saves everything together; a choice that can't be
+  saved saves nothing and goes back to its step. **Back** and **Change** fix anything; each step has **Help with this
+  step**, which opens its user guide page.
+- The user guide's *The first start* is rewritten step by step, with a picture of each step.
+
 ### Required documentation
 - **An organization can choose which documents are required to approve and close a Fiscal Year** (#673). New in
   System/About → General and on the setup screen: **Budget Approval** — Audit Approval Documentation; **Fiscal Year
