@@ -98,3 +98,36 @@ def initialize(db: Session, settings, ctx, *, workspace_name: str, username: str
                   "required_documentation": required_docs.settings(ws)},
                  category="SECURITY")
     return admin
+
+
+def apply_setup(db: Session, ctx, body) -> None:
+    """2.7.0 (#683): the staged setup's choices, saved in the same transaction as initialize (all or nothing). Each is
+    applied as if the Administrator had made it afterwards in System/About, and audited the same way."""
+    import base64
+    import binascii
+    from . import org_logos, organization
+    from . import admin_settings as adm
+    if body.organization is not None:
+        from .organization import ProfileIn
+        given = body.organization.model_dump(exclude_unset=True)
+        if any(v for v in given.values()):
+            organization.update(db, ctx, ProfileIn(name=body.workspace_name, **given))
+    if body.modules is not None:
+        from . import donations, fundraisers, invoices
+        from .checkprint import service as checks
+        for key, svc in (("fundraisers", fundraisers), ("checks", checks), ("donations", donations),
+                         ("invoices", invoices)):
+            if getattr(body.modules, key):
+                svc.set_module(db, ctx, True)
+    if body.backup_warning_days is not None:
+        adm.set_backup_warning_days(db, ctx, body.backup_warning_days)
+    if body.logo_png_base64:
+        try:
+            data = base64.b64decode(body.logo_png_base64, validate=True)
+        except (binascii.Error, ValueError):
+            raise AppError(422, "VALIDATION_ERROR", "The logo could not be read.",
+                           errors=[{"field": "logo", "message": "Choose a PNG or JPEG file."}])
+        if len(data) > org_logos.MAX_BYTES:
+            raise AppError(413, "FILE_TOO_LARGE", "A logo may not exceed 2 MB.")
+        org_logos.set_logo(db, ctx, "full", data)
+    db.flush()

@@ -3,6 +3,7 @@
 //
 //   1. Start a NEW, empty PennyWarden (never one with real data):
 //        cd backend && python -m fmpoc --no-browser --port 8801 --data-dir /tmp/pennywarden-docs
+//   1b. 2.7.0 (#683): node scripts/docs_setup_screenshots.mjs http://127.0.0.1:8801   (the setup steps; saves nothing)
 //   2. python scripts/demo_data.py http://127.0.0.1:8801 && python scripts/docs_data.py http://127.0.0.1:8801
 //   3. node scripts/docs_screenshots.mjs http://127.0.0.1:8801        (needs `npm --prefix frontend ci`)
 //

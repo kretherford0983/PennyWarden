@@ -277,6 +277,21 @@ Everyone), in `ReminderIn` (organization only; personal is stored null), the sna
 - ACs **AC-REM-ROLE-001..005** in `tests/test_v270_reminder_assign_role.py`; E2E *#643*. Roles page: who resolves
   what.
 
+**2.7.0 — the setup in stages (#683, decided with Kyle 2026-12-28).** `pages/InitWizard.tsx` is seven stages (Welcome,
+Administrator, Organization, Required documentation, Optional modules, Backups, Review) with Back/Next, a progress list
+and **Help with this step** (`pages/SetupGuide.tsx`: the bundled guide page in a dialog, before anyone can sign in).
+Nothing is sent before **Initialize**: `POST /api/system/initialize` takes `organization` (`InitOrganizationIn`, the
+General fields), `modules` (`ModulesIn`), `required_documentation` (#673), `backup_warning_days` and
+`logo_png_base64` (PNG/JPEG, at most 2 MB; the request limit is 6 MB). `bootstrap.apply_setup` applies them in the same
+transaction, each through the service System/About uses (`organization.update`, each module's `set_module` - Invoices
+seeds its catalog, `set_backup_warning_days`, `org_logos.set_logo("full")`), so each is audited the same way; any error
+rolls back everything (AC-INIT-008 unchanged: the installation stays uninitialized). The page sends you back to the
+stage of the field the server refused. Decisions: logo optional at setup; modules behave as if turned on later; Backups
+= the reminder only; no users stage; the Administrator stage explains roles for local / server (`/api/system/status`
+mode). Tests: `tests/test_v270_setup_wizard.py`; E2E AC-INIT-001 walks the stages (Help, Back keeps values, password
+mismatch, the typed confirmation, review, Change); the restore and server-setup tests use the `initWizard` helper.
+Pictures: `scripts/docs_setup_screenshots.mjs` (fresh server, made-up data, stops before Initialize).
+
 **2.7.0 — repeat patterns (#642, decided with Kyle 2026-12-11; cron split off to #674).** Migration
 `0097_reminder_repeat_patterns`: `reminder.repeat_unit` widened to 16 and gains `NTH_WEEKDAY`, `WEEKDAYS`,
 `MONTH_END`; new `repeat_nth` (1-4, -1 = last), `repeat_weekdays` (bitmask, Monday = 1 ... Sunday = 64),

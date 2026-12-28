@@ -53,6 +53,11 @@ class InitializeIn(In):
     password: Annotated[str, StringConstraints(min_length=1, max_length=256)]
     password_confirmation: Annotated[str, StringConstraints(min_length=1, max_length=256)]
     required_documentation: "RequiredDocsIn | None" = None   # 2.7.0 (#673): the setup screens' choices
+    # 2.7.0 (#683): the staged setup's other choices, all saved by this one request (nothing before it)
+    organization: "InitOrganizationIn | None" = None
+    modules: "ModulesIn | None" = None
+    backup_warning_days: int | None = Field(None, ge=0, le=365)
+    logo_png_base64: Annotated[str, StringConstraints(max_length=2_900_000)] | None = None   # PNG or JPEG, at most 2 MB
 
     @field_validator("admin_username")
     @classmethod
@@ -852,6 +857,19 @@ class ModulesIn(In):
     checks: bool | None = None   # 2.0.0 (#156): Check Printing
     donations: bool | None = None   # 2.1.0 (#312): Donations (receipt letters)
     invoices: bool | None = None    # 2.4.0 (#251): Invoices
+
+
+class InitOrganizationIn(In):
+    """2.7.0 (#683): the setup's Organization details (the name is workspace_name). As System/About -> General."""
+    address_line1: OptStr(200) = None
+    address_line2: OptStr(200) = None
+    city: OptStr(100) = None
+    state_region: OptStr(100) = None
+    postal_code: OptStr(20) = None
+    country: OptStr(100) = None
+    phone: OptStr(40) = None
+    email: OptStr(254) = None
+    ein: OptStr(10) = None
 
 
 class RequiredDocsIn(In):
