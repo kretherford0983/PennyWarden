@@ -5439,3 +5439,64 @@ test("2.4.0 polish (#482, #481, #477, #480): turning Invoices on shows Invoices 
   }
   await logout(page);
 });
+
+test("2.7.0 (#673): Required documentation - an Administrator turns off Audit Signoff and, after typing the confirmation, Uncleared Transactions; the Fiscal Year page's hints follow", async ({ page }) => {
+  await login(page, "admin");
+  await page.goto("/about/general");
+  const card = page.getByTestId("required-docs");
+  const signoff = card.getByLabel("Audit Signoff");
+  const uncleared = card.getByLabel("Uncleared Transactions");
+  await expect(card.getByLabel("Audit Approval Documentation")).toBeChecked();
+  await expect(signoff).toBeChecked();
+  await expect(uncleared).toBeChecked();
+  await signoff.click();
+  await expect(card.getByRole("status")).toHaveText("Saved.");
+  await expect(signoff).not.toBeChecked();
+  // AC-REQDOC-009: a strong warning; the button works only once the text is typed; keeping it changes nothing
+  await uncleared.click();
+  const dlg = page.getByRole("dialog", { name: "Allow closing with uncleared transactions?" });
+  await expect(dlg).toContainText("We strongly recommend leaving this checked.");
+  const allow = dlg.getByRole("button", { name: "Allow uncleared transactions" });
+  await expect(allow).toBeDisabled();
+  await dlg.getByTestId("uncleared-confirm-text").fill("ALLOW");
+  await expect(allow).toBeDisabled();
+  await dlg.getByRole("button", { name: "Keep it required" }).click();
+  await expect(dlg).toHaveCount(0);
+  await expect(uncleared).toBeChecked();
+  await uncleared.click();
+  await dlg.getByTestId("uncleared-confirm-text").fill("allow uncleared");
+  await allow.click();
+  await expect(dlg).toHaveCount(0);
+  await expect(uncleared).not.toBeChecked();
+  await expect(card.getByRole("status")).toHaveText("Saved.");
+  await logout(page);
+  // AC-REQDOC-008: the Audit Signoff hint is gone; the approval hint (still required) stays
+  await login(page, "bm1");
+  let fys = await (await page.request.get("/api/fiscal-years")).json();
+  if (!fys.length) {          // run on its own: a Fiscal Year to look at (its warnings confirmed)
+    const me = await (await page.request.get("/api/auth/me")).json();
+    const body: any = { identifier: "2099", start_date: "2099-01-01", end_date: "2099-12-31", confirmations: [] };
+    let r = await page.request.post("/api/fiscal-years", { data: body, headers: { "X-CSRF-Token": me.csrf_token } });
+    if (r.status() === 409) {
+      body.confirmations = ((await r.json()).error.warnings || []).map((w: any) => w.code);
+      r = await page.request.post("/api/fiscal-years", { data: body, headers: { "X-CSRF-Token": me.csrf_token } });
+    }
+    expect(r.status()).toBe(201);
+    fys = [await r.json()];
+  }
+  await page.goto(`/fiscal-years/${fys[0].id}`);
+  const docs = page.locator("section.fy-docs");
+  await expect(docs.getByTestId("signoff-not-required")).toHaveText("Not required (organization setting).");
+  await expect(docs).not.toContainText("Required to close the Fiscal Year");
+  await expect(docs).toContainText("Required before the Fiscal Year can be approved");
+  await logout(page);
+  // back to the defaults for the tests that follow (re-checking needs no confirmation)
+  await login(page, "admin");
+  await page.goto("/about/general");
+  await signoff.click();
+  await expect(card.getByRole("status")).toHaveText("Saved.");
+  await uncleared.click();
+  await expect(dlg).toHaveCount(0);
+  await expect(uncleared).toBeChecked();
+  await logout(page);
+});

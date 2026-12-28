@@ -4,12 +4,14 @@ import { Attachments, ErrorBox, Field, FyStatus, GrossBudgetNote, Loading, Modal
 import { useMe } from "../App";
 import { Link } from "../router";
 import { BudgetSection } from "./BudgetTable";
+import { useRequiredDocs, type RequiredDocs } from "../requiredDocs";
 
 export default function FiscalYearDetail({ id }: { id: number }) {
   const { can } = useMe();
   const [d, setD] = useState<any>(null);
   const [err, setErr] = useState<unknown>(null);
   const [dlg, setDlg] = useState<"approve" | "close" | null>(null);
+  const req = useRequiredDocs();   // 2.7.0 (#673): what this organization requires
   const load = () => api.get(`/api/fiscal-years/${id}`).then(setD, setErr);
   useEffect(() => {
     setD(null);
@@ -37,6 +39,12 @@ export default function FiscalYearDetail({ id }: { id: number }) {
         <dt>Closed</dt><dd>{d.closed_at ? d.closed_at.replace("T", " ").slice(0, 16) : "—"}</dd>
         {d.exception_confirmed ? <><dt>Confirmed exceptions</dt><dd>{d.exception_confirmed}</dd></> : null}
       </dl>
+      {/* 2.7.0 (#673, BR-REQDOC-003): approved / closed without a requirement the organization had turned off */}
+      {[...(d.approved_relaxed || []), ...(d.closed_relaxed || [])].length ? (
+        <div className="alert warn" role="note" data-testid="fy-relaxed">
+          <ul>{[...(d.approved_relaxed || []), ...(d.closed_relaxed || [])].map((x: string) => <li key={x}>{x}</li>)}</ul>
+        </div>
+      ) : null}
       {d.balance_changes_after_close?.length ? (
         <section className="alert warn" data-testid="balance-changed-after-close">
           <strong>Balance changed after close</strong>
@@ -58,8 +66,8 @@ export default function FiscalYearDetail({ id }: { id: number }) {
       <GrossBudgetNote />
       {d.status !== "CLOSED" ? <Closure c={d.closure} /> : null}
       <DocumentationReview fyId={d.id} />
-      <FyDocuments fy={d} manage={manage} onChanged={load} />
-      {dlg === "approve" ? <Approve fy={d} onClose={() => setDlg(null)} onDone={() => { setDlg(null); load(); }} /> : null}
+      <FyDocuments fy={d} manage={manage} req={req} onChanged={load} />
+      {dlg === "approve" ? <Approve fy={d} req={req} onClose={() => setDlg(null)} onDone={() => { setDlg(null); load(); }} /> : null}
       {dlg === "close" ? <Close fy={d} onClose={() => setDlg(null)} onDone={() => { setDlg(null); load(); }} /> : null}
     </div>
   );
@@ -109,7 +117,7 @@ function Closure({ c }: { c: any }) {
 
 // v1.3 CR-007: typed Fiscal Year documents. Approval document: required before approving (or the "no approval
 // document" mark). Audit Signoff: required to close. Other documents: no effect. Close report: system generated.
-function FyDocuments({ fy, manage, onChanged }: { fy: any; manage: boolean; onChanged: () => void }) {
+function FyDocuments({ fy, manage, req, onChanged }: { fy: any; manage: boolean; req: RequiredDocs | null; onChanged: () => void }) {
   const [k, setK] = useState(0);
   const [markDlg, setMarkDlg] = useState(false);
   const [err, setErr] = useState<unknown>(null);
@@ -125,7 +133,9 @@ function FyDocuments({ fy, manage, onChanged }: { fy: any; manage: boolean; onCh
       <h2>Fiscal Year documents</h2>
       <ErrorBox error={err} />
       <Attachments {...common} documentTypes={["APPROVAL"]} title="Approval document"
-        hint={<p className="hint">Required before the Fiscal Year can be approved: the record that the budget was reviewed and approved (signed approval, meeting minutes, …).</p>} />
+        hint={!req ? null : req.require_approval_document
+          ? <p className="hint">Required before the Fiscal Year can be approved: the record that the budget was reviewed and approved (signed approval, meeting minutes, …).</p>
+          : <p className="hint" data-testid="approval-not-required">Not required (organization setting).</p>} />
       {!counts.APPROVAL ? (
         <div className={fy.approval_no_attachment ? "alert warn" : ""}>
           <label className="check">
@@ -137,7 +147,9 @@ function FyDocuments({ fy, manage, onChanged }: { fy: any; manage: boolean; onCh
         </div>
       ) : null}
       <Attachments {...common} documentTypes={["AUDIT_SIGNOFF"]} title="Audit Signoff"
-        hint={<p className="hint">Required to close the Fiscal Year: signoff that the audit review is complete and the year may be closed.</p>} />
+        hint={!req ? null : req.require_audit_signoff
+          ? <p className="hint">Required to close the Fiscal Year: signoff that the audit review is complete and the year may be closed.</p>
+          : <p className="hint" data-testid="signoff-not-required">Not required (organization setting).</p>} />
       <Attachments {...common} documentTypes={["UNSPECIFIED"]} title="Other documents" canReorder={common.canRemove} />
       {!open || counts.CLOSE_REPORT ? <Attachments {...common} canUpload={false} canRemove={false} canRetype={false} documentTypes={["CLOSE_REPORT"]} title="Close report" /> : null}
       {markDlg ? <ApprovalMark fy={fy} onClose={() => setMarkDlg(false)} onDone={() => { setMarkDlg(false); changed(); }} /> : null}
@@ -172,11 +184,13 @@ function ApprovalMark({ fy, onClose, onDone }: any) {
   );
 }
 
-function Approve({ fy, onClose, onDone }: any) {
+function Approve({ fy, req, onClose, onDone }: any) {
   const [ok, setOk] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<unknown>(null);
   const hasDoc = !!(fy.document_counts || {}).APPROVAL;
+  const notRequired = req && !req.require_approval_document;     // 2.7.0 (#673, BR-REQDOC-002)
+  const missing = !hasDoc && !fy.approval_no_attachment;
   const go = async () => {
     if (busy) return;
     setBusy(true);
@@ -185,13 +199,16 @@ function Approve({ fy, onClose, onDone }: any) {
   return (
     <Modal title={`Approve ${fy.display_name}`} onClose={onClose}>
       <ErrorBox error={err} />
-      {!hasDoc && !fy.approval_no_attachment ? (
+      {missing && notRequired ? (
+        <div className="alert warn" role="alert">No approval document is attached. Your organization's settings don't require one, so
+          you can approve without it; the approval records that it was made without one.</div>
+      ) : missing ? (
         <div className="alert error" role="alert">Attach the Approval document (under Fiscal Year documents) — or mark that your organization produces none — before approving.</div>
       ) : null}
       {!hasDoc && fy.approval_no_attachment ? <div className="alert warn" role="alert">No approval document: this Fiscal Year is marked as having none. It will be listed as a warning in the Fiscal Year review.</div> : null}
       <div className="alert warn">Approval is irreversible and locks all active budgets. Amendments later require an explicit, audited unlock.</div>
       <label className="check"><input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} /> I understand approval cannot be reversed.</label>
-      <div className="actions"><button onClick={onClose}>Cancel</button><button className="primary" disabled={!ok || busy || (!hasDoc && !fy.approval_no_attachment)} onClick={go}>{busy ? "Saving…" : "Approve"}</button></div>
+      <div className="actions"><button onClick={onClose}>Cancel</button><button className="primary" disabled={!ok || busy || (missing && !notRequired)} onClick={go}>{busy ? "Saving…" : "Approve"}</button></div>
     </Modal>
   );
 }
