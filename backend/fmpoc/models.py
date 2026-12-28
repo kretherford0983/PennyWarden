@@ -1013,7 +1013,14 @@ class Reminder(Base):
     updated_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
     updated_by_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     repeat_every: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    repeat_unit: Mapped[str | None] = mapped_column(String(8), nullable=True)  # DAY | WEEK | MONTH | YEAR
+    # DAY | WEEK | MONTH | YEAR; 2.7.0 (#642): NTH_WEEKDAY | WEEKDAYS | MONTH_END
+    repeat_unit: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # 2.7.0 (#642): NTH_WEEKDAY's week (1-4, -1 = last); the weekdays (bitmask, Monday = 1 ... Sunday = 64) for
+    # NTH_WEEKDAY (one bit) and WEEKDAYS; end after this many occurrences; weekend occurrences move to the Friday before
+    repeat_nth: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    repeat_weekdays: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    repeat_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    repeat_weekdays_only: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false(), nullable=False)
     repeat_until: Mapped[dt.date | None] = mapped_column(Date, nullable=True)
     repeat_anchor: Mapped[dt.date | None] = mapped_column(Date, nullable=True)
     repeat_index: Mapped[int] = mapped_column(Integer, default=0, server_default="0")

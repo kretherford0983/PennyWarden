@@ -277,6 +277,25 @@ Everyone), in `ReminderIn` (organization only; personal is stored null), the sna
 - ACs **AC-REM-ROLE-001..005** in `tests/test_v270_reminder_assign_role.py`; E2E *#643*. Roles page: who resolves
   what.
 
+**2.7.0 — repeat patterns (#642, decided with Kyle 2026-12-11; cron split off to #674).** Migration
+`0097_reminder_repeat_patterns`: `reminder.repeat_unit` widened to 16 and gains `NTH_WEEKDAY`, `WEEKDAYS`,
+`MONTH_END`; new `repeat_nth` (1-4, -1 = last), `repeat_weekdays` (bitmask, Monday = 1 ... Sunday = 64),
+`repeat_count`, `repeat_weekdays_only`. In `ReminderIn` (weekdays as 0-6) and the snapshot (audited); copied by
+`_create_next`. Existing reminders are unchanged.
+- **BR-REM-REP-001** `pattern_date(r, anchor, k)`: occurrence k counted from `repeat_anchor` (the series' first pattern
+  date) - nth weekday / month end every N months; the ticked weekdays every N weeks (weeks start on Monday); the
+  earlier units as before. For the new patterns the date typed is "Starts on": `first_pattern_date` (the first match on
+  or after it) becomes the anchor.
+- **BR-REM-REP-002** weekdays only: `weekday_move` puts a Saturday/Sunday due date on the Friday before, after the
+  pattern and the "until" check; never fed back into the series (no drift). `show_date` counts from the moved due date.
+  Repeating reminders only; WEEKDAYS can't tick Saturday/Sunday with it (422).
+- **BR-REM-REP-003** end after N times: `repeat_count` occurrences including the first (`next_due` stops at index
+  N-1); an end date or a count, not both (422).
+- `repeat_label` in words ("Repeats on the fourth Friday of every month, weekdays only, 12 times"). Editing keeps the
+  series while the schedule fields are unchanged (as before).
+- ACs **AC-REM-REP-001..004** in `tests/test_v270_reminder_repeat_patterns.py`; E2E *#642*. Guide: *Reminders →
+  Repeating reminders*.
+
 **2.7.0 — Required documentation settings (#673, decided with Kyle 2026-12-28).** Migration
 `0096_required_documentation`: `workspace.require_approval_document`, `require_audit_signoff`,
 `require_cleared_to_close` (default on), and `fiscal_year.approved_requirements` / `closed_requirements` (JSON: the
