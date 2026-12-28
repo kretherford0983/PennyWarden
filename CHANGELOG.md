@@ -13,6 +13,11 @@ A security hotfix: es-toolkit 1.54.0.
 ### Dependencies
 - es-toolkit 1.52.0 → 1.54.0. `THIRD-PARTY-NOTICES.txt` updated.
 
+### Build
+- The security check accepts reviewed exceptions (`scripts/audit-exceptions.txt`) for an advisory with no fix that
+  doesn't apply, each with a review-by date. First entry: Pillow CVE-2026-137940 (ImageMath only; not used by
+  PennyWarden; no Pillow fix yet), review by 2027-01-31.
+
 ## 2.6.1 — 2026-12-15
 A security hotfix: pypdf 7.3.1.
 
