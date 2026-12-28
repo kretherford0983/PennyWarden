@@ -1,10 +1,16 @@
 **Close Fiscal Year…** is refused while:
 - the year is not Approved;
 - any budget is unlocked;
-- any transaction in the year has not cleared;
+- any transaction in the year has not cleared (*);
 - a Fiscal Year review item is unresolved ([Reviews and missing checks](../register/reviews-and-missing-checks.md));
 - an allocation is invalid or incomplete;
-- there is no **Audit Signoff** document.
+- there is no **Audit Signoff** document (*);
+- there is no **Approval document** and the year isn't marked as having none (*).
+
+(*) Your organization can turn these three into warnings in
+[Required documentation](../system-about/required-documentation.md). The close then goes ahead, records what was missing,
+and the Fiscal Year page and Close report say so. A transaction left uncleared can still get its Clear/Post Date after
+the close, and nothing else about it can change.
 
 Warnings — rejected-budget activity, expense budgets over budget, reviewed cross-year allocations, voided transactions,
 missing checks, missing documentation, open invoices — are listed for you to read but don't stop the close.

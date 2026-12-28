@@ -45,7 +45,8 @@ def seed_roles(db: Session) -> dict[str, Role]:
 
 
 def initialize(db: Session, settings, ctx, *, workspace_name: str, username: str, email: str, password: str,
-               first_name: str | None = None, last_name: str | None = None) -> User:
+               first_name: str | None = None, last_name: str | None = None,
+               required: dict | None = None, confirm_text: str | None = None) -> User:
     if is_initialized(db):
         raise AppError(409, "ALREADY_INITIALIZED", "The application has already been initialized.")
     km = crypto.load_or_create_key(settings.secrets_dir)
@@ -54,6 +55,8 @@ def initialize(db: Session, settings, ctx, *, workspace_name: str, username: str
         ws = Workspace(name=workspace_name)
         db.add(ws)
     ws.name = workspace_name
+    from . import required_docs            # 2.7.0 (#673, AC-REQDOC-006): the setup screens' Required documentation
+    required_docs.apply(ws, required or {}, confirm_text)
     ws.key_check = km.check_value
     ws.next_entity_number = 1
     db.flush()
@@ -91,6 +94,7 @@ def initialize(db: Session, settings, ctx, *, workspace_name: str, username: str
     ctx.workspace_id, ctx.user = ws.id, admin
     audit.record(db, ctx, "SYSTEM_INITIALIZED", "workspace", ws.id, None,
                  {"workspace_name": ws.name, "admin_username": admin.username, "admin_email": admin.email,
-                  "admin_roles": first_roles, "mode": settings.mode},
+                  "admin_roles": first_roles, "mode": settings.mode,
+                  "required_documentation": required_docs.settings(ws)},
                  category="SECURITY")
     return admin

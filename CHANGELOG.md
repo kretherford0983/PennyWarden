@@ -3,8 +3,21 @@
 Versions are `Breaking.Major.Minor` from 1.6.0 (docs/branching.md).
 
 ## 2.7.0 — unreleased
-The monthly dependency update, React 19 and TypeScript 7, and reminder improvements: web links, editing after
-resolving, attachments when resolving, and a repeating reminder's budget link following into the next Fiscal Year.
+The monthly dependency update, React 19 and TypeScript 7, Required documentation settings, and reminder
+improvements: web links, editing after resolving, attachments when resolving, and a repeating reminder's budget link
+following into the next Fiscal Year.
+
+### Required documentation
+- **An organization can choose which documents are required to approve and close a Fiscal Year** (#673). New in
+  System/About → General and on the setup screen: **Budget Approval** — Audit Approval Documentation; **Fiscal Year
+  Closure** — Audit Signoff and Uncleared Transactions. All three are checked by default, which works as before.
+  Unchecking one turns its blocker into a warning, for a small organization with no audit body.
+- A year approved or closed without a requirement records it; the Fiscal Year page, the Close report and the Audit
+  Log say so. The Fiscal Year page's "Required…" notes follow the settings.
+- Unchecking Uncleared Transactions shows a strong warning and needs **ALLOW UNCLEARED** typed to confirm. A transaction
+  left uncleared at closing can still get its Clear/Post Date once (**Set clear date…** in the register); nothing else
+  about it can change.
+- Database: migration `0096_required_documentation`.
 
 ### Reminders
 - **A repeating reminder's budget or Fiscal Year link follows the years** (#626). Each new occurrence links to the

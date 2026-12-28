@@ -60,6 +60,10 @@ class Workspace(Base):
     donations_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false(), nullable=False)
     # 2.4.0 (#251): the Invoices module (optional)
     invoices_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false(), nullable=False)
+    # 2.7.0 (#673, BR-REQDOC-001): Required documentation - each on by default; off turns its blocker into a warning
+    require_approval_document: Mapped[bool] = mapped_column(Boolean, default=True, server_default=sa_true(), nullable=False)
+    require_audit_signoff: Mapped[bool] = mapped_column(Boolean, default=True, server_default=sa_true(), nullable=False)
+    require_cleared_to_close: Mapped[bool] = mapped_column(Boolean, default=True, server_default=sa_true(), nullable=False)
     # 2.0.0 (#126): Administrators are warned after this many days without a backup (0 = off)
     backup_warning_days: Mapped[int] = mapped_column(Integer, default=7, server_default="7", nullable=False)
     # 2.0.0 (#130): maintenance mode - on while a message is set (from maintenance_starts_at, if given): everyone but
@@ -186,6 +190,10 @@ class FiscalYear(Base):
     approval_no_attachment_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
     approval_no_attachment_set_at: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
     approval_no_attachment_set_by_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # 2.7.0 (#673, BR-REQDOC-003): the Required documentation settings when the year was approved / closed, and what
+    # was relaxed ({"settings": {...}, "relaxed": [...], "uncleared_transaction_ids": [...]}); null = nothing recorded
+    approved_requirements: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    closed_requirements: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow)
     created_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("app_user.id"), nullable=True)
     updated_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)

@@ -515,6 +515,11 @@
           "summary": "Administrators: turning modules on and off."
         },
         {
+          "id": "required-documentation",
+          "title": "Required documentation",
+          "summary": "Administrators: what must be in place to approve or close a Fiscal Year."
+        },
+        {
           "id": "organization-logos",
           "title": "Organization logos",
           "summary": "One logo for letters, envelopes, invoices, donation letters and Branding."

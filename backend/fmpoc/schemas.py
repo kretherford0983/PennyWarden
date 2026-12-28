@@ -52,6 +52,7 @@ class InitializeIn(In):
     admin_email: Email
     password: Annotated[str, StringConstraints(min_length=1, max_length=256)]
     password_confirmation: Annotated[str, StringConstraints(min_length=1, max_length=256)]
+    required_documentation: "RequiredDocsIn | None" = None   # 2.7.0 (#673): the setup screens' choices
 
     @field_validator("admin_username")
     @classmethod
@@ -851,6 +852,15 @@ class ModulesIn(In):
     checks: bool | None = None   # 2.0.0 (#156): Check Printing
     donations: bool | None = None   # 2.1.0 (#312): Donations (receipt letters)
     invoices: bool | None = None    # 2.4.0 (#251): Invoices
+
+
+class RequiredDocsIn(In):
+    """2.7.0 (#673): Required documentation (None = unchanged). confirm_text: ALLOW UNCLEARED, needed to turn
+    require_cleared_to_close off (BR-REQDOC-006)."""
+    require_approval_document: bool | None = None
+    require_audit_signoff: bool | None = None
+    require_cleared_to_close: bool | None = None
+    confirm_text: Annotated[str, StringConstraints(max_length=64)] | None = None
 
 
 # ------------------------------------------------------------------ v1.6.1 CR-034 fundraiser management

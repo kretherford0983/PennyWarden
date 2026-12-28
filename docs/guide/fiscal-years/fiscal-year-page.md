@@ -8,6 +8,10 @@ its status, its lifecycle dates, its documents, the documentation review and the
   none, use **Mark as no approval document** (a warning then stays on the year).
 - **Audit Signoff** — needed to close the year (scan the signed audit signature page, see
   [Reports](../reports/report-list.md)).
+
+When your organization doesn't require one of these
+([Required documentation](../system-about/required-documentation.md)), its "Required…" note is replaced by
+*Not required (organization setting)*. A year approved or closed without one shows a note at the top of the page.
 - **Other documents** — anything else, such as the scanned Planning Sheet. **Reorder…** sets their order.
 
 **Documentation review** lists transactions with no attachment, or marked *No attachment will be provided* without a

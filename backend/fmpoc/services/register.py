@@ -172,6 +172,7 @@ def out(db: Session, t: RegisterTransaction, running_balance: int | None = None)
         "withdrawal": fmt(total) if t.transaction_type == "WITHDRAWAL" else None,
         "running_balance": fmt(running_balance) if running_balance is not None else None,
         "cleared": t.clear_date is not None, "closed_fiscal_year_protected": closed,
+        "clearable_after_close": closed and clearable_after_close(db, t),      # 2.7.0 (#673)
         "zero_dollar_void": is_zero_dollar_void(t),
         "transfer": _transfer_info(db, t),
         "attachment_count": att_counts.get(("t", t.id), 0) + sum(v for k, v in att_counts.items() if k[0] == "a"),
@@ -219,6 +220,27 @@ def is_closed_protected(db: Session, t: RegisterTransaction) -> bool:
         if fy.status == "CLOSED":
             return True
     return False
+
+
+def clearable_after_close(db: Session, t: RegisterTransaction) -> bool:
+    """2.7.0 (#673, BR-REQDOC-004): a transaction left uncleared when its Fiscal Year was closed under a relaxed
+    "Uncleared Transactions" setting can still get its clear date (only that)."""
+    if t.status != "ACTIVE" or t.clear_date is not None:
+        return False
+    closed = [db.get(FiscalYear, a.budget.fiscal_year_id) for a in t.live_allocations]
+    closed = [fy for fy in closed if fy.status == "CLOSED"]
+    return bool(closed) and any(t.id in ((fy.closed_requirements or {}).get("uncleared_transaction_ids") or [])
+                                for fy in closed)
+
+
+def clear_after_close(db: Session, ctx, t: RegisterTransaction, clear_date: dt.date) -> RegisterTransaction:
+    """BR-REQDOC-004: sets the clear date of a transaction that was uncleared at closing; audited on its own."""
+    check_clear_date(t.transaction_date, clear_date)
+    before = snapshot(t)
+    t.clear_date = clear_date
+    db.flush()
+    audit.record(db, ctx, "TRANSACTION_CLEARED_AFTER_CLOSE", "register_transaction", t.id, before, snapshot(t))
+    return t
 
 
 def natural_fy_info(db: Session, ws_id: int, d: dt.date) -> dict:
@@ -579,7 +601,11 @@ def _update(db: Session, ctx, t: RegisterTransaction, data, applied) -> Register
     if t.status == "VOID":
         raise conflict("TRANSACTION_VOID", "VOID transactions cannot be edited. Notes and attachments may be added.")
     if is_closed_protected(db, t):
-        raise conflict("FISCAL_YEAR_CLOSED", "The transaction affects a Closed Fiscal Year and is immutable.")
+        f = data.model_fields_set - {"confirmations"}
+        if f == {"clear_date"} and data.clear_date is not None and clearable_after_close(db, t):
+            return clear_after_close(db, ctx, t, data.clear_date)      # 2.7.0 (#673, BR-REQDOC-004)
+        raise conflict("FISCAL_YEAR_CLOSED", "The transaction affects a Closed Fiscal Year and is immutable."
+                       + (" Only its Clear/Post Date can still be set." if clearable_after_close(db, t) else ""))
     acct = db.get(BankAccount, t.bank_account_id)
     if acct.status != "ACTIVE":
         raise conflict("ACCOUNT_CLOSED", "The Bank Account is closed.")

@@ -277,6 +277,37 @@ Everyone), in `ReminderIn` (organization only; personal is stored null), the sna
 - ACs **AC-REM-ROLE-001..005** in `tests/test_v270_reminder_assign_role.py`; E2E *#643*. Roles page: who resolves
   what.
 
+**2.7.0 — Required documentation settings (#673, decided with Kyle 2026-12-28).** Migration
+`0096_required_documentation`: `workspace.require_approval_document`, `require_audit_signoff`,
+`require_cleared_to_close` (default on), and `fiscal_year.approved_requirements` / `closed_requirements` (JSON: the
+settings at that moment, what was relaxed, and the transactions uncleared at closing). `services/required_docs.py`;
+`GET /api/system/required-documentation` (every role, `system.about`), `PUT` (Administrator, `system.manage`), and
+`required_documentation` in `POST /api/system/initialize`. **This changes documented rules, at Kyle's request:** BR-011 /
+CR-007 (approval document) and BR-013 (Audit Signoff, uncleared transactions) become conditional on the organization's
+settings; BR-057 gains one narrow exception. BR-040 (closing a bank account) is unchanged. BR-003: an Administrator,
+who has no financial access, can relax these controls — accepted (decision 1); it is audited and printed.
+- **BR-REQDOC-001** three settings, on by default; on = exactly the earlier behaviour. Set under System/About → General
+  → Required documentation and on the setup screen; every change audited (`REQUIRED_DOCUMENTATION_CHANGED`, SECURITY).
+- **BR-REQDOC-002** off turns the blocker into a warning marked `not_required`: approval warns `APPROVAL_NOT_REQUIRED`;
+  the closure check lists `UNCLEARED_TRANSACTIONS`, `NO_AUDIT_SIGNOFF`, `APPROVAL_DOCUMENT_MISSING` first among the
+  warnings. The year's "No approval document" mark (CR-007) is unchanged and optional; with it, nothing is relaxed.
+- **BR-REQDOC-003** a year approved or closed without a requirement records it with the settings; the Fiscal Year page
+  (`approved_relaxed`, `closed_relaxed`), the Audit / Close reports (Closure readiness; the Close report's Fiscal Year
+  documents) and the audit snapshot say so ("Closed without an Audit Signoff: not required by this organization's
+  settings."). Later changes to the settings don't change the record.
+- **BR-REQDOC-004** a transaction uncleared at a relaxed closing can get its Clear/Post Date once (a `PATCH` with only
+  `clear_date`), audited `TRANSACTION_CLEARED_AFTER_CLOSE`; any other change is still `FISCAL_YEAR_CLOSED`. Register:
+  **Set clear date…** (`clearable_after_close`).
+- **BR-REQDOC-005** the Fiscal Year documents card's "Required…" hints are shown only while their setting is on;
+  otherwise *Not required (organization setting)*.
+- **BR-REQDOC-006** turning Uncleared Transactions off needs `confirm_text` = `ALLOW UNCLEARED` (any case, trimmed),
+  checked by the server (422 `CONFIRMATION_TEXT_REQUIRED`, nothing saved); the page shows a strong warning and
+  enables its button only once the text is typed. Turning it back on needs nothing.
+- Partial restore: the three settings go with *General*. Reinitialize keeps them (like the modules).
+- ACs **AC-REQDOC-001..007, 009** in `tests/test_required_documentation.py`; **AC-REQDOC-008** (hints) and the
+  confirmation dialog in E2E *#673*. Guide: new page *System/About → Required documentation*; approving, closing, the
+  Fiscal Year page, changing a transaction, the first start and who does what updated.
+
 **2.6.0 — module sections in the Audit and Close reports (#609, decided with Kyle 2026-11-26).**
 `services/report_modules.py` builds the Invoices and Donations sections; `reports.build_audit_report` adds them after
 the events (order: Events, Invoices, Donations, then the signature page). New rules (spec docs unchanged):

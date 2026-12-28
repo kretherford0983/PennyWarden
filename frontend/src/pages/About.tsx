@@ -8,6 +8,7 @@ import { useMe } from "../App";
 import { MaintenancePanel } from "./Maintenance";
 import { ReinitializePanel } from "./Reinitialize";
 import { TestingPanel } from "./Testing";
+import { RequiredDocsPanel, RequiredDocsStatus } from "../requiredDocs";
 import { BackupWarningSetting, DiagnosticsPanel, HealthPanel, OrganizationLogosPanel, OrganizationPanel, OrganizationView, SecurityOverviewPanel, SessionsPanel, SettingsPanel } from "./AdminSettings";
 import { EmailSettingsPanel } from "./Email";
 
@@ -61,11 +62,12 @@ export default function About() {
         {backups ? <UpdateSettings /> : <UpdateSettings readOnly />}
       </>
     ),
-    general: () => !admin ? <><OrganizationView /><ModulesStatus /></> : (
+    general: () => !admin ? <><OrganizationView /><ModulesStatus /><RequiredDocsStatus /></> : (
       <>
         {org != null ? <OrganizationPanel name={org} onRenamed={(n) => { setOrg(n); window.dispatchEvent(new CustomEvent("pw:workspace-renamed", { detail: n })); }} /> : null}
         <OrganizationLogosPanel />{/* 2.4.0 polish (#503) */}
         <ModulesPanel />
+        <RequiredDocsPanel />{/* 2.7.0 (#673) */}
       </>
     ),
     branding: () => <Suspense fallback={<Loading />}><BrandingPanel org={org || ""} /></Suspense>,      // 2.2.0 (#280)
