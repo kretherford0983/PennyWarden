@@ -957,7 +957,12 @@ class ReminderIn(In):
     link_id: int | None = None
     # 1.6.7: organization reminders can repeat
     repeat_every: int | None = Field(None, ge=1, le=365)
-    repeat_unit: Literal["DAY", "WEEK", "MONTH", "YEAR"] | None = None
+    repeat_unit: Literal["DAY", "WEEK", "MONTH", "YEAR", "NTH_WEEKDAY", "WEEKDAYS", "MONTH_END"] | None = None
+    # 2.7.0 (#642): the new patterns
+    repeat_nth: Literal[1, 2, 3, 4, -1] | None = None          # NTH_WEEKDAY: first..fourth, -1 = last
+    repeat_weekdays: list[Literal[0, 1, 2, 3, 4, 5, 6]] | None = None   # Monday = 0 ... Sunday = 6
+    repeat_count: int | None = Field(None, ge=1, le=999)        # end after N occurrences
+    repeat_weekdays_only: bool = False
     repeat_until: Date | None = None
     tasks: list[ReminderTaskIn] | None = Field(None, max_length=25)   # 2.4.0 (#551): the steps; None = leave as is
     objective: ReminderObjectiveIn | None = None                       # 2.4.0 (#551): None = leave as is

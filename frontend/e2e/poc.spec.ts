@@ -5500,3 +5500,51 @@ test("2.7.0 (#673): Required documentation - an Administrator turns off Audit Si
   await expect(uncleared).toBeChecked();
   await logout(page);
 });
+
+test("2.7.0 (#642): repeat patterns - the fourth Friday of every month, weekdays only, 12 times; several weekdays", async ({ page }) => {
+  await login(page, "bm1");
+  await page.getByRole("link", { name: /Notifications/ }).click();
+  await page.getByRole("button", { name: "New reminder" }).click();
+  let dlg = page.getByRole("dialog", { name: "New reminder" });
+  await dlg.getByRole("combobox").first().selectOption("ORGANIZATION");
+  await dlg.getByLabel("Reminder", { exact: true }).fill("Board packet to the treasurer");
+  await dlg.getByRole("combobox", { name: "Repeat", exact: true }).selectOption("yes");
+  await dlg.getByRole("combobox", { name: "Pattern" }).selectOption("NTH_WEEKDAY");
+  await dlg.getByLabel("Starts on").fill("2099-01-01");
+  await dlg.getByRole("combobox", { name: "Week" }).selectOption("4");
+  await dlg.getByRole("combobox", { name: "Day", exact: true }).selectOption("4");
+  await dlg.getByRole("combobox", { name: "Ends" }).selectOption("count");
+  await dlg.getByRole("spinbutton", { name: "Times" }).fill("12");
+  await dlg.getByLabel(/Weekdays only/).check();
+  await dlg.getByRole("button", { name: "Save" }).click();
+  await expect(dlg).toHaveCount(0);
+  await page.getByRole("tab", { name: "Scheduled" }).click();
+  let item = page.getByTestId("reminder").filter({ hasText: "Board packet to the treasurer" });
+  await expect(item.getByTestId("reminder-repeat")).toHaveText("Repeats on the fourth Friday of every month, weekdays only, 12 times");
+  await expect(item).toContainText("2099-01-23");     // the first fourth Friday on or after the start
+  // several weekdays: Saturday and Sunday can't be picked with weekdays only
+  await page.getByRole("button", { name: "New reminder" }).click();
+  dlg = page.getByRole("dialog", { name: "New reminder" });
+  await dlg.getByRole("combobox").first().selectOption("ORGANIZATION");
+  await dlg.getByLabel("Reminder", { exact: true }).fill("Deposit the collection");
+  await dlg.getByRole("combobox", { name: "Repeat", exact: true }).selectOption("yes");
+  await dlg.getByRole("combobox", { name: "Pattern" }).selectOption("WEEKDAYS");
+  await dlg.getByLabel("Starts on").fill("2099-01-01");
+  const days = dlg.getByRole("group", { name: "Days of the week" });
+  await days.getByLabel("Mon").check();
+  await days.getByLabel("Thu").check();
+  await dlg.getByLabel(/Weekdays only/).check();
+  await expect(days.getByLabel("Sat")).toBeDisabled();
+  await dlg.getByRole("spinbutton", { name: "Every" }).fill("2");
+  await dlg.getByRole("button", { name: "Save" }).click();
+  await expect(dlg).toHaveCount(0);
+  item = page.getByTestId("reminder").filter({ hasText: "Deposit the collection" });
+  await expect(item.getByTestId("reminder-repeat")).toHaveText("Repeats every 2 weeks on Monday and Thursday, weekdays only");
+  // tidy up for later tests
+  for (const t of ["Board packet to the treasurer", "Deposit the collection"]) {
+    page.once("dialog", (d) => d.accept());
+    await rowAction(page, t, "Delete");
+    await expect(page.getByTestId("reminder").filter({ hasText: t })).toHaveCount(0);
+  }
+  await logout(page);
+});

@@ -4,8 +4,8 @@ Versions are `Breaking.Major.Minor` from 1.6.0 (docs/branching.md).
 
 ## 2.7.0 — unreleased
 The monthly dependency update, React 19 and TypeScript 7, Required documentation settings, and reminder
-improvements: web links, editing after resolving, attachments when resolving, and a repeating reminder's budget link
-following into the next Fiscal Year.
+improvements: more repeat patterns, web links, editing after resolving, attachments when resolving, and a repeating
+reminder's budget link following into the next Fiscal Year.
 
 ### Required documentation
 - **An organization can choose which documents are required to approve and close a Fiscal Year** (#673). New in
@@ -20,6 +20,12 @@ following into the next Fiscal Year.
 - Database: migration `0096_required_documentation`.
 
 ### Reminders
+- **More ways to repeat an organization reminder** (#642): on a weekday of the month (the first to fourth, or the
+  last — e.g. the fourth Friday), on certain days of the week (e.g. every Monday and Thursday), or on the last day of the
+  month, each every N months or weeks. A repeating reminder can now **end after a number of times**, as well as on a
+  date. **Weekdays only** moves a reminder that falls on a Saturday or Sunday to the Friday before (that one only; it
+  shows the same number of days ahead). The reminder says its pattern in words. Database: migration
+  `0097_reminder_repeat_patterns`.
 - **A repeating reminder's budget or Fiscal Year link follows the years** (#626). Each new occurrence links to the
   budget that continues the linked one in the occurrence's Fiscal Year (Historic Budget Traceability), even when it was
   renumbered or renamed, and a Fiscal Year link moves to that year. If that year isn't created yet, the link moves when
