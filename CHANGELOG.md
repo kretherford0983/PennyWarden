@@ -42,6 +42,33 @@ resolving, attachments when resolving, and a repeating reminder's budget link fo
 - **Build tools** (not shipped): TypeScript 5.9.3 → 7.0.2, @types/react 18.3.12 → 19.3.3, @types/react-dom 18.3.1 →
   19.3.0.
 
+## 2.6.2 — 2026-12-28
+A security hotfix: es-toolkit 1.54.0.
+
+### Security
+- **CVE-2026-144776** (GHSA-mc5p-3gj7-h877) in **es-toolkit** (used by the charts), fixed in **1.53.1**: crafted options
+  to its `template` function could run arbitrary JavaScript in the page. PennyWarden doesn't call that function, but
+  the vulnerable code shipped in the page's bundle.
+
+### Dependencies
+- es-toolkit 1.52.0 → 1.54.0. `THIRD-PARTY-NOTICES.txt` updated.
+
+### Build
+- The security check accepts reviewed exceptions (`scripts/audit-exceptions.txt`) for an advisory with no fix that
+  doesn't apply, each with a review-by date. First entry: Pillow CVE-2026-137940 (ImageMath only; not used by
+  PennyWarden; no Pillow fix yet), review by 2027-01-31.
+
+## 2.6.1 — 2026-12-15
+A security hotfix: pypdf 7.3.1.
+
+### Security
+- **GHSA-qhwx-25gm-r8w7** (no CVE assigned) in **pypdf**, fixed in **7.3.1**: a crafted PDF could make PennyWarden use
+  a lot of memory when its named destinations are read, as when an attached PDF is added to an Audit or Close report.
+  pypdf 7.3.1 also limits the work done on a PDF's /ToUnicode maps and outlines.
+
+### Dependencies
+- pypdf 7.2.0 → 7.3.1. `THIRD-PARTY-NOTICES.txt` updated.
+
 ## 2.6.0 — 2026-12-11
 Invoices and donations in the Audit and Close reports, a Roles and responsibilities page in the user guide, the
 monthly dependency update, and the email security fix first prepared as the 2.5.1 hotfix (2.5.1 was not released on

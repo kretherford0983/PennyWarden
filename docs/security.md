@@ -30,6 +30,12 @@ pip-audit -r backend/requirements.txt
 npm --prefix frontend audit
 ```
 
+**Reviewed exceptions (2.6.2).** `scripts/audit-exceptions.txt` lists an advisory that has no fixed release yet
+*and* doesn't apply to PennyWarden, with the reason and a review-by date. The check prints each accepted entry and
+passes it to `pip-audit --ignore-vuln`; once the review-by date passes, the check fails again until the entry is
+removed (a fix is out: update the package) or re-reviewed. Current entry: Pillow CVE-2026-137940 (ImageMath only;
+PennyWarden never calls ImageMath and accepts only PDF/JPEG/PNG), review by 2027-01-31.
+
 Results recorded for this run (2026-09-28): `pip-audit 2.10.1` — *No known vulnerabilities found*;
 `npm 10.9.7 audit` — *found 0 vulnerabilities*. During development `npm audit` reported advisories for
 `react-router-dom@6.x` and `vite@6.4.1`; they were remediated by removing the router dependency (a 60-line
