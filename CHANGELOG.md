@@ -13,7 +13,8 @@ reminder's budget link following into the next Fiscal Year.
   (address, phone, email, EIN and an optional logo) → Required documentation → Optional modules → Backups (the
   reminder) → Review. **Nothing is saved until Initialize**, which saves everything together; a choice that can't be
   saved saves nothing and goes back to its step. **Back** and **Change** fix anything; each step has **Help with this
-  step**, which opens its user guide page.
+  step**, which opens its user guide page. A **Light / Dark** button (Light by default) sets the theme while setting up,
+  and the new Administrator keeps it.
 - The user guide's *The first start* is rewritten step by step, with a picture of each step.
 
 ### Website

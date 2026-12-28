@@ -43,6 +43,9 @@ export default function InitWizard({ onDone }: { onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [restore, setRestore] = useState(false); // v1.4.1 CR-024
   const [help, setHelp] = useState(false);
+  // 2.7.0: Light (default) or Dark while setting up; saved as the new Administrator's theme at Initialize
+  const [theme, setTheme] = useState<"light" | "dark">("light");
+  useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
   useEffect(() => {
     preAuthCsrf();
     api.get("/api/system/status").then((s) => setMode(s.mode || "local"), () => undefined);
@@ -71,7 +74,7 @@ export default function InitWizard({ onDone }: { onDone: () => void }) {
       await api.post("/api/system/initialize", {
         ...a, workspace_name: org.workspace_name, organization,
         required_documentation: { ...req, confirm_text: confirmText }, modules: mods,
-        backup_warning_days: Number(backupDays || 0), logo_png_base64: logo?.b64 ?? null,
+        backup_warning_days: Number(backupDays || 0), logo_png_base64: logo?.b64 ?? null, admin_theme: theme,
       });
       onDone();
     } catch (x: any) {
@@ -103,7 +106,11 @@ export default function InitWizard({ onDone }: { onDone: () => void }) {
   );
   const panel = (title: string, intro: ReactNode, body: ReactNode, last = false) => (
     <GuardedForm className="card auth-card wide-auth" onSubmit={next} aria-labelledby="init-title">
-      <p className="muted" data-testid="setup-step">Step {stage + 1} of {STAGES.length}</p>
+      <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+        <p className="muted" data-testid="setup-step" style={{ margin: 0 }}>Step {stage + 1} of {STAGES.length}</p>
+        <button type="button" className="small" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+          aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}>{theme === "dark" ? "☀ Light" : "☾ Dark"}</button>
+      </div>
       <ol className="setup-steps" aria-label="Setup steps">
         {STAGES.map((s, i) => <li key={s} aria-current={i === stage ? "step" : undefined} className={i === stage ? "current" : i < stage ? "done" : ""}>{s}</li>)}
       </ol>
@@ -126,6 +133,7 @@ export default function InitWizard({ onDone }: { onDone: () => void }) {
       `Uncleared Transactions: ${req.require_cleared_to_close ? "required" : "warning only"}`].join(" · "), 3],
     ["Optional modules", MODULES.filter(([k]) => mods[k]).map(([, n]) => n).join(", ") || "None (can be turned on later)", 4],
     ["Backup reminder", Number(backupDays) ? `After ${backupDays} days without a backup` : "Off", 5],
+    ["Theme", theme === "dark" ? "Dark (the button at the top; can be changed any time)" : "Light (the button at the top; can be changed any time)", 6],
   ];
   let view: ReactNode;
   if (stage === 0)
@@ -204,7 +212,7 @@ export default function InitWizard({ onDone }: { onDone: () => void }) {
       <dl className="dl" data-testid="setup-review">
         {summary.map(([k, v, s]) => (
           <div key={k} style={{ display: "contents" }}>
-            <dt>{k}</dt><dd>{v} <button type="button" className="linklike" onClick={() => go(s)} aria-label={`Change ${k}`}>Change</button></dd>
+            <dt>{k}</dt><dd>{v} {s !== 6 ? <button type="button" className="linklike" onClick={() => go(s)} aria-label={`Change ${k}`}>Change</button> : null}</dd>
           </div>))}
       </dl>, true);
   return (

@@ -57,6 +57,7 @@ class InitializeIn(In):
     organization: "InitOrganizationIn | None" = None
     modules: "ModulesIn | None" = None
     backup_warning_days: int | None = Field(None, ge=0, le=365)
+    admin_theme: Literal["light", "dark"] = "light"    # 2.7.0: the setup screens' Light/Dark button; the Administrator's theme
     logo_png_base64: Annotated[str, StringConstraints(max_length=2_900_000)] | None = None   # PNG or JPEG, at most 2 MB
 
     @field_validator("admin_username")
