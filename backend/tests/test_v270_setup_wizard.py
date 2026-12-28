@@ -19,11 +19,12 @@ def test_every_stage_is_saved_and_audited(anon):
                              "ein": "123456789"},
             "required_documentation": {"require_audit_signoff": False},
             "modules": {"fundraisers": True, "invoices": True, "checks": False, "donations": False},
-            "backup_warning_days": 14,
+            "backup_warning_days": 14, "admin_theme": "dark",
             "logo_png_base64": base64.b64encode(png_bytes((40, 20))).decode()}
     r = anon.post("/api/system/initialize", body)
     assert r.status_code == 200, r.text
     _done(anon)
+    assert anon.get("/api/auth/me").json()["theme"] == "dark"        # the setup's Light/Dark choice
     org = anon.get("/api/system/organization").json()
     assert "name" in org, org
     assert org["name"] == ADMIN["workspace_name"] and org["ein"] == "12-3456789" and org["city"] == "Springfield"
@@ -43,5 +44,7 @@ def test_a_bad_choice_saves_nothing(anon):
     r = anon.post("/api/system/initialize", {**ADMIN, "logo_png_base64": "not base64!"})
     assert r.status_code == 422
     assert anon.get("/api/system/status").json()["initialized"] is False
-    r = anon.post("/api/system/initialize", ADMIN)        # and it can still be set up
+    r = anon.post("/api/system/initialize", ADMIN)        # and it can still be set up; Light by default
     assert r.status_code == 200, r.text
+    _done(anon)
+    assert anon.get("/api/auth/me").json()["theme"] == "light"
