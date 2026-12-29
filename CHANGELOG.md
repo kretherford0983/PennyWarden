@@ -33,6 +33,8 @@ reminder's budget link following into the next Fiscal Year.
 - **The Budget Review keeps a moved budget's history** (#702): its earlier years show on the sub-budget (*as 53 Trap
   Shoot*). For years when the main budget had no sub-budgets, its amounts show on **Other** (*as 51 Fundraisers*), which is
   then listed first, and the main budget shows "—".
+- In the Budget Review, *included in …* names a budget as it is in the report's own year, so a renumbered or moved budget can
+  be found on the report (#702).
 - The Budget Review's main budget rows are readable in dark mode (#703).
 - **Rejected budgets no longer clutter the year** (#704). Once a Fiscal Year is approved, its rejected budgets are hidden on
   the Budgets and Fiscal Year pages; **Show rejected** brings them back with the requested amount and the reason. One with

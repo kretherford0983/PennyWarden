@@ -370,6 +370,9 @@ who has no financial access, can relax these controls — accepted (decision 1);
   (`entered_as`), the parent's cell is empty (not in its Avg) and Other is listed first; years before PennyWarden follow the
   line's first Fiscal Year in PennyWarden. Other is added even at $0.00 when it carries such years. "history on parent" reads
   "history on Other" there. A figure entered on a parent that already had sub-budgets stays on the parent (#284).
+- **BR-BUD-MOVE-005** (changes #414, Kyle 2026-12-29) in the Budget Review *included in …* names the target by its code and
+  name in the reported Fiscal Year (Other when its figures are there); the name it had only when it isn't in that year.
+  History windows keep the name of that year.
 - ACs **AC-BUD-MOVE-001..006** in `tests/test_v270_move_budget.py`; E2E *#702*. Guide: *Manage budgets*, *Budget history*.
 - **#703:** `--surface-3` is now defined for both themes.
 
