@@ -102,7 +102,8 @@ def test_ac_count_blank_001_without_a_fundraiser(env, base):
     assert r.status_code == 200 and "blank-cash-count-sheet.pdf" in r.headers["content-disposition"]
     pages, text = _text(r.content)
     assert pages == 2 and "Autumn Fair" not in text and "None" not in text and "Acme Org" in text
-    assert text.count("_" * 45 + " ") >= 4 and "received for ___" in text
+    assert "received for the above listed fundraiser and agree with the amounts recorded on this sheet." in " ".join(text.split())
+    assert " ".join(text.split()).count("Fundraiser " + "_" * 45) == 2       # filled in once per page
     who = env.entity("Person 0", etype="INDIVIDUAL")["id"]
     for q in ("blank_lines=3", f"signer_id={who}&signer_title=Treasurer&blank_lines=2"):
         pages, text = _text(env.ru.get(f"{url}?extra_checks=false&{q}").content)
