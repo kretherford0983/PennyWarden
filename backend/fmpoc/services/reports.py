@@ -1407,23 +1407,26 @@ COUNT_SHEET_MAX_BLANK_WITH_NAMED = 2  # blank rows next to chosen signers
 
 
 @branding.themed
-def build_count_sheet(db: Session, ctx, fr: Fundraiser, signers: list[tuple[str, str | None]],
+def build_count_sheet(db: Session, ctx, fr: Fundraiser | None, signers: list[tuple[str, str | None]],
                       blank_lines: int = 0, extra_checks: bool = True) -> tuple[str, str]:
     """One printable page, filled in by hand: bills and coins grid, checks list, totals (usable on their own when the
     individual counts are not written down), two notes lines and one signature row per person (1.6.7): the
     chosen signers (signature line with the name under it, date) followed by `blank_lines` blank rows (Signature |
     Printed | Date).
     With neither, two blank rows. `extra_checks` adds page 2 (to print on the back): more check lines and their
-    total."""
+    total. 2.7.0 (#712): without a fundraiser its name and date are lines to fill in by hand (sheets kept in reserve)."""
     ws = db.get(Workspace, ctx.workspace_id)
-    title = f"Cash count sheet — {fr.name} — {ws.name}"
+    line = "_" * 45
+    fr_name = fr.name if fr else line
+    title = f"Cash count sheet — {fr.name} — {ws.name}" if fr else f"Cash count sheet — {ws.name}"
     def render(h_row: float):
         buf = io.BytesIO()
         doc = _AuditDoc(buf, title="Cash count sheet", author=ws.name)
-        event = fr.start_date.isoformat() if fr.start_date == fr.end_date else f"{fr.start_date} to {fr.end_date}"
+        event = line if fr is None else \
+            fr.start_date.isoformat() if fr.start_date == fr.end_date else f"{fr.start_date} to {fr.end_date}"
         blank = ""
         f: list = [_Mark(doc, "Cash count sheet"), PM("Cash count sheet", "h1"),
-                   _kv([("Organization", ws.name), ("Fundraiser", fr.name), ("Event date", event)], w1=1.2 * inch, style="body"),
+                   _kv([("Organization", ws.name), ("Fundraiser", fr_name), ("Event date", event)], w1=1.2 * inch, style="body"),
                    Spacer(1, 6),
                    PM("Date of count: ______________________ &nbsp;&nbsp;&nbsp; Time: ______________", "body"), Spacer(1, 8)]
         cash = [[PM("<b>Bills and coins</b>", "cell"), PM("<b>Count</b>", "cell"), PM("<b>Amount</b>", "cell")]]
@@ -1469,7 +1472,7 @@ def build_count_sheet(db: Session, ctx, fr: Fundraiser, signers: list[tuple[str,
               Spacer(1, 8), PM("Notes: ______________________________________________________________________________________", "body"),
               Spacer(1, 9), PM("_" * 92, "body"),   # always two notes lines
               Spacer(1, 10),
-              P(f"We, the undersigned, counted the cash and checks received for {fr.name} and agree with the amounts "
+              P(f"We, the undersigned, counted the cash and checks received for {fr_name} and agree with the amounts "
                 "recorded on this sheet.", "body"), Spacer(1, 4)]
         # 1.6.7: one row per person. A chosen signer: the signature line with the name (and title) under it, and
         # the date. A blank row: Signature | Printed | Date, all filled in by hand.
@@ -1494,7 +1497,7 @@ def build_count_sheet(db: Session, ctx, fr: Fundraiser, signers: list[tuple[str,
                                      ("LINEBEFORE", (1, 0), (1, 0), 0.5, colors.HexColor("#6b7480")),
                                      ("FONTNAME", (0, 0), (-1, -1), _FONT), ("FONTSIZE", (0, 0), (-1, -1), 10)]))
             f += [PageBreak(), _Mark(doc, "Additional checks"), PM("Cash count sheet — additional checks", "h1"),
-                  _kv([("Organization", ws.name), ("Fundraiser", fr.name), ("Event date", event)], w1=1.2 * inch, style="body"),
+                  _kv([("Organization", ws.name), ("Fundraiser", fr_name), ("Event date", event)], w1=1.2 * inch, style="body"),
                   Spacer(1, 8), grid(more_rows, wide, [0.2 * inch] + [0.235 * inch] * _EXTRA_CHECK_LINES), Spacer(1, 8), sub,
                   P("Include this total in the Check total on page 1.", "small")]
         doc.build(f)
@@ -1513,5 +1516,7 @@ def build_count_sheet(db: Session, ctx, fr: Fundraiser, signers: list[tuple[str,
     except Exception:
         os.unlink(path)
         raise
+    if fr is None:
+        return path, "blank-cash-count-sheet.pdf"
     safe = "".join(c if c.isalnum() or c in "-_" else "-" for c in fr.name).strip("-")[:60] or "fundraiser"
     return path, f"fundraiser-{safe}-cash-count-sheet.pdf"

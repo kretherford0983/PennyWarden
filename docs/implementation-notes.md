@@ -370,8 +370,15 @@ who has no financial access, can relax these controls — accepted (decision 1);
   (`entered_as`), the parent's cell is empty (not in its Avg) and Other is listed first; years before PennyWarden follow the
   line's first Fiscal Year in PennyWarden. Other is added even at $0.00 when it carries such years. "history on parent" reads
   "history on Other" there. A figure entered on a parent that already had sub-budgets stays on the parent (#284).
+- **BR-BUD-MOVE-005** (changes #414, Kyle 2026-12-29) in the Budget Review *included in …* names the target by its code and
+  name in the reported Fiscal Year (Other when its figures are there); the name it had only when it isn't in that year.
+  History windows keep the name of that year.
 - ACs **AC-BUD-MOVE-001..006** in `tests/test_v270_move_budget.py`; E2E *#702*. Guide: *Manage budgets*, *Budget history*.
 - **#703:** `--surface-3` is now defined for both themes.
+
+**2.7.0 — Blank cash count sheet (#712, Kyle 2026-12-29; extends CR-038).** `GET /api/fundraisers/blank/count-sheet` prints the
+sheet with lines for the fundraiser's name and date (both pages and the statement); same options and permission as with a
+fundraiser, audited on the workspace with `blank`. AC-COUNT-BLANK-001 in `tests/test_v164_cancel_count_sheet.py`.
 
 **2.7.0 — Rejected budgets (#704, decided with Kyle 2026-12-29).** No migration. "Unused" = `budgets.rejected_unused`:
 status REJECTED and no live allocation on it or its sub-budgets (a voided transaction counts as one).
@@ -385,6 +392,13 @@ status REJECTED and no live allocation on it or its sub-budgets (a voided transa
 - **BR-BUD-REJ-004** *Delete budget…* is in the row menu of a rejected or inactive Draft budget (`budget.delete`, as before).
 - A changed Draft amount is recorded in the audit log only (Kyle).
 - ACs **AC-BUD-REJ-001..006** in `tests/test_v270_rejected_budgets.py`; E2E *#704*. Guide: *Manage budgets*.
+
+**2.7.0 — Budget cheat sheet (#711, from Kyle's sample 2026-12-29).** No migration.
+- **BR-RPT-CHEAT-001** `GET /api/reports/budget-cheat-sheet` (PDF, `financial.view`, audited) lists `budgets.selectable` of a
+  Draft or Approved Fiscal Year without Budget 0 or amounts; Other reads "<budget> (Other)" and comes last. A Draft is marked.
+  One page: 11 to 9 pt, then Income and Expense side by side, then it runs on.
+- `report_grouping._complete` puts it after the Budget proposal in a saved grouping. ACs AC-RPT-CHEAT-001..003 in
+  `tests/test_v270_budget_cheat_sheet.py`.
 
 **2.7.0 — Change a Draft budget's ID (#700, decided with Kyle 2026-12-29).** No migration.
 - **BR-BUD-ID-001** (extends BR-021, BR-027) `PATCH /api/budgets/{id}` takes `code` while the budget and its Fiscal Year are

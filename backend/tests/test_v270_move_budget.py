@@ -180,7 +180,7 @@ def test_new_sub_budget_marked_or_not(env, years):
     assert env.bm.post(f"/api/budgets/{kid['id']}/history/inclusions",
                        {"fiscal_year_id": years["old"]["id"], "included_budget_id": years["fr26"]["id"]}).status_code == 201
     row = next(x for x in review(env, years["new"]) if x["code"] == "51-05")
-    assert row["history_notes"] == ["history on Other", "included in 51 Fundraisers"]
+    assert row["history_notes"] == ["history on Other", "included in 51-00 Other"]
 
 
 def test_other_shows_its_history_when_it_is_zero(env, years):
@@ -227,3 +227,27 @@ def test_invoice_products_and_next_year_follow(env, base):
     assert move(env, base["inc"], sales, "01").status_code == 200       # and in the same year
     now = next(x for x in im.get("/api/invoices/catalog/products").json() if x["id"] == p.json()["id"])
     assert now["budget"]["id"] == base["inc"]["id"] and now["needs_budget"] is False
+
+
+def test_included_in_uses_the_names_of_the_reported_year(env, years):
+    """Kyle, 2026-12-29: after 51 became 50, "included in 51 Fundraisers" named a budget that isn't on the report."""
+    new, old = years["new"], years["old"]
+    a = env.budget(new["id"], "01", "Steak Fry", amount="10.00", parent=years["fr"]["id"])
+    b = env.budget(new["id"], "02", "Golf", amount="10.00", parent=years["fr"]["id"])
+    c = env.budget(new["id"], "80", "Raffle", amount="10.00")
+    gone = env.budget(new["id"], "81", "Bingo", amount="10.00")
+    for x, target in ((a, years["fr26"]), (b, years["trap26"]), (c, years["fr26"]), (gone, years["trap26"])):
+        assert env.bm.post(f"/api/budgets/{x['id']}/history/inclusions",
+                           {"fiscal_year_id": old["id"], "included_budget_id": target["id"]}).status_code == 201
+    assert env.bm.patch(f"/api/budgets/{years['fr']['id']}", {"code": "50"}).status_code == 200
+    assert move(env, years["trap"], years["fr"]).status_code == 200
+    note = lambda code: next(x for x in review(env, new) if x["code"] == code)["history_notes"][1]      # noqa: E731
+    assert note("50-01") == note("80") == "included in 50-00 Other"
+    assert note("50-02") == note("81") == "included in 50-03 Trap Shoot"
+    # without a budget in the reported year it is on the report under its old name ("not in FY2027")
+    assert env.bm.patch(f"/api/budgets/{years['trap']['id']}", {"continues_budget_id": None}).status_code == 200
+    assert note("50-02") == "included in 53 Trap Shoot"
+    assert "53" in {x["code"] for x in review(env, new) if x.get("not_in_year")}
+    # the budget's own History keeps the name it had that year
+    h = env.bm.get(f"/api/budgets/{a['id']}/history/entered").json()["inclusions"][0]
+    assert h["included_in"] == "51 Fundraisers"

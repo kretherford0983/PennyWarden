@@ -73,12 +73,13 @@ def _has_own(db: Session, b: Budget, m: BudgetInclusion, first: int | None) -> b
     return m.year in hist.figures(db, b, first)
 
 
-def notes_for(db: Session, b: Budget, first: int | None) -> dict[tuple, str]:
-    """For the Budget Review: ("fy", fiscal_year_id) / ("entered", year) -> "included in ..." (active marks)."""
+def notes_for(db: Session, b: Budget, first: int | None, name_of=None) -> dict[tuple, str]:
+    """For the Budget Review: ("fy", fiscal_year_id) / ("entered", year) -> "included in ..." (active marks).
+    2.7.0 (#702): `name_of(mark)` gives the name the report shows that budget under; None = the name it had."""
     res: dict[tuple, str] = {}
     for m in _marks(db, b):
         key = ("fy", m.fiscal_year_id) if m.fiscal_year_id is not None else ("entered", m.year)
-        res.setdefault(key, f"included in {target_text(db, m)}")
+        res.setdefault(key, f"included in {(name_of(m) if name_of else None) or target_text(db, m)}")
     return res
 
 

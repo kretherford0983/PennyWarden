@@ -91,3 +91,23 @@ def test_cash_count_sheet(env, base):
     assert env.ru.get(f"/api/fundraisers/{fid}/count-sheet?signer_id={people[0]}&signer_id={people[0]}").status_code == 422
     ev = env.auditor.get("/api/audit-events?action=REPORT_GENERATED&object_type=fundraiser").json()["items"]
     assert any(e["after"]["report"] == "CASH_COUNT_SHEET" for e in ev)
+
+
+def test_ac_count_blank_001_without_a_fundraiser(env, base):
+    """2.7.0 (#712): the fundraiser's name and date are lines; signers, rows and page 2 work as with a fundraiser."""
+    _fundraiser(env, base)
+    url = "/api/fundraisers/blank/count-sheet"
+    assert env.admin.get(url).status_code == 403
+    r = env.ru.get(url)
+    assert r.status_code == 200 and "blank-cash-count-sheet.pdf" in r.headers["content-disposition"]
+    pages, text = _text(r.content)
+    assert pages == 2 and "Autumn Fair" not in text and "None" not in text and "Acme Org" in text
+    assert text.count("_" * 45 + " ") >= 4 and "received for ___" in text
+    who = env.entity("Person 0", etype="INDIVIDUAL")["id"]
+    for q in ("blank_lines=3", f"signer_id={who}&signer_title=Treasurer&blank_lines=2"):
+        pages, text = _text(env.ru.get(f"{url}?extra_checks=false&{q}").content)
+        assert pages == 1, q
+    assert "Person 0, Treasurer" in text
+    assert env.ru.get(f"{url}?blank_lines=4").status_code == 422
+    ev = env.auditor.get("/api/audit-events?action=REPORT_GENERATED&object_type=workspace").json()["items"]
+    assert any(e["after"].get("blank") for e in ev)
