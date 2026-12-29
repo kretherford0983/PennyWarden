@@ -122,13 +122,14 @@ function BudgetForm({ fys, fyId, parent, onClose, onSaved }: any) {
 }
 
 function BudgetEdit({ row, onClose, onSaved, canDelete, onDelete }: any) {
-  const [f, setF] = useState({ name: row.name, amount: row.amount, notes: row.notes || "" });
+  const [f, setF] = useState({ code: row.code, name: row.name, amount: row.amount, notes: row.notes || "" });
+  const draft = row.status === "DRAFT";   // 2.7.0 (#700): approval fixes the Budget ID
   const [cont, setCont] = useState(row.continues_former_budget_id ? `f:${row.continues_former_budget_id}` : row.continues_budget_id ? String(row.continues_budget_id) : "");
   const [err, setErr] = useState<unknown>(null);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     try {
-      await api.patch(`/api/budgets/${row.id}`, { name: f.name, amount: f.amount, notes: f.notes || null, ...continuesBody(cont) });
+      await api.patch(`/api/budgets/${row.id}`, { ...(draft ? { code: f.code } : {}), name: f.name, amount: f.amount, notes: f.notes || null, ...continuesBody(cont) });
       onSaved();
     } catch (x) { setErr(x); }
   };
@@ -136,6 +137,12 @@ function BudgetEdit({ row, onClose, onSaved, canDelete, onDelete }: any) {
     <Modal title={`Edit ${row.label}`} onClose={onClose}>
       <GuardedForm onSubmit={submit}>
         <ErrorBox error={err} />
+        {draft ? (
+          <Field label={row.parent_budget_id ? "Sub-budget code" : "Budget ID"}
+            hint={row.parent_budget_id ? "Can be changed until the budget is approved." : "Can be changed until the budget is approved. Its sub-budgets are renumbered with it."}>
+            <input required pattern="[A-Za-z0-9]{1,10}" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} />
+          </Field>
+        ) : null}
         <Field label="Name"><input required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
         <Field label="Gross amount" hint="Other is recalculated automatically; sub-budgets may not exceed the parent."><input required value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
         <ContinuesField fyId={row.fiscal_year_id} budgetType={row.budget_type} subBudget={!!row.parent_budget_id} budgetId={row.id} value={cont} onChange={setCont} />

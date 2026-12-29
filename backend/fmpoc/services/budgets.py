@@ -178,6 +178,31 @@ def _not_deleted(b: Budget) -> None:
         raise conflict("BUDGET_DELETED", "The budget has been deleted.")
 
 
+def _set_code(db: Session, b: Budget, fy: FiscalYear, code: str) -> None:
+    """2.7.0 (#700, BR-BUD-ID-001/002): a Draft budget's ID can change, with the rules of creating one; a parent's
+    sub-budgets (Other, rejected and deleted ones too) follow it."""
+    if code == (b.child_code if b.parent_budget_id else b.parent_code):
+        return
+    if fy.status != "DRAFT" or b.status != "DRAFT":
+        raise conflict("BUDGET_ID_FIXED", "The Budget ID can only be changed while the budget is a Draft.")
+    if b.parent_budget_id is None:
+        if code == BUDGET_ZERO_CODE:
+            raise validation("Code 0 is reserved for the protected Budget 0.", "code")
+        if db.scalar(select(Budget.id).where(Budget.fiscal_year_id == fy.id, Budget.parent_budget_id.is_(None),
+                                             Budget.parent_code == code, Budget.status != "DELETED", Budget.id != b.id)):
+            raise conflict("DUPLICATE_CODE", f"Budget code {code} already exists in {fy.display_name}.")
+        b.parent_code = code
+        for k in db.scalars(select(Budget).where(Budget.parent_budget_id == b.id)):
+            k.parent_code = code
+        return
+    if code == OTHER_CODE:
+        raise validation("Sub-budget code 00 is reserved for the system-managed Other.", "code")
+    parent = top_of(db, b)
+    if any(c.child_code == code and c.id != b.id for c in children_of(db, parent)[0]):
+        raise conflict("DUPLICATE_CODE", f"Sub-budget {parent.parent_code}-{code} already exists.")
+    b.child_code = code
+
+
 def update(db: Session, ctx, b: Budget, data) -> Budget:
     fy = db.get(FiscalYear, b.fiscal_year_id)
     _not_deleted(b)
@@ -187,6 +212,8 @@ def update(db: Session, ctx, b: Budget, data) -> Budget:
     parent = top_of(db, b)
     before = {**snapshot(b), "other": snapshot(children_of(db, parent)[1])}
     fields = data.model_fields_set
+    if "code" in fields and data.code:
+        _set_code(db, b, fy, data.code)
     if "name" in fields and data.name:
         b.name = data.name
     if "notes" in fields:

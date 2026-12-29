@@ -353,6 +353,15 @@ test("AC-FY-VIS-001..007 + AC-BUD: Budget Manager creates Draft FY, budget, inst
   await c.getByRole("button", { name: "Create" }).click();
   await expect(page.getByRole("row", { name: /1000-01 Travel/ })).toBeVisible();
   await expect(page.getByRole("row", { name: /1000-00 Other/ })).toContainText("$75,000.00");
+  // #700: a Draft budget's ID can be changed; its sub-budgets follow
+  for (const [from, to] of [["1000", "1100"], ["1100", "1000"]]) {
+    await page.getByRole("button", { name: `Edit ${from}`, exact: true }).click();
+    const e = page.getByRole("dialog", { name: `Edit ${from} Operations` });
+    await e.getByLabel("Budget ID").fill(to);
+    await e.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("row", { name: new RegExp(`${to}-01 Travel`) })).toBeVisible();
+    await expect(page.getByRole("row", { name: new RegExp(`${to}-00 Other`) })).toBeVisible();
+  }
   // institution + account
   await page.getByRole("link", { name: "Bank Accounts" }).click();
   await page.getByRole("button", { name: "New bank account" }).click();
