@@ -46,7 +46,7 @@ def seed_roles(db: Session) -> dict[str, Role]:
 
 def initialize(db: Session, settings, ctx, *, workspace_name: str, username: str, email: str, password: str,
                first_name: str | None = None, last_name: str | None = None,
-               required: dict | None = None, confirm_text: str | None = None) -> User:
+               required: dict | None = None, confirm_text: str | None = None, theme: str = "light") -> User:
     if is_initialized(db):
         raise AppError(409, "ALREADY_INITIALIZED", "The application has already been initialized.")
     km = crypto.load_or_create_key(settings.secrets_dir)
@@ -74,7 +74,7 @@ def initialize(db: Session, settings, ctx, *, workspace_name: str, username: str
         password_hash=hash_password(password),
         active=True,
         security_domain=COMBINED if len(first_roles) > 1 else "ADMINISTRATOR",
-        theme="light",
+        theme=theme if theme in ("light", "dark") else "light",   # 2.7.0: the setup screens' Light/Dark choice
         password_changed_at=utcnow(),
     )
     db.add(admin)

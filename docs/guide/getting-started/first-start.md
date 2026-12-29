@@ -1,7 +1,9 @@
 A new installation opens the **Initialization Wizard**: a few short steps, one topic each, so every choice gets a
 moment's thought. **Nothing is saved until you choose Initialize** on the last step — **Back** and **Change** let you
 fix anything first, and closing the page before then leaves nothing behind. Each step has **Help with this step**,
-which opens the matching page of this guide.
+which opens the matching page of this guide. The **☾ Dark** / **☀ Light** button at the top switches the screens between
+light (the default) and dark; your choice becomes the Administrator's theme, which can be changed any time with the same
+button in the app's header.
 
 <a id="welcome"></a>
 **1. Welcome.** Choose **Next** to set up a new organization. Moving an existing installation? Choose **Restore from a

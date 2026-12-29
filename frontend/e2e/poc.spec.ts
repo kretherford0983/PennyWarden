@@ -131,6 +131,11 @@ test("AC-INIT-001..007: fresh install wizard bootstraps a working Administrator"
   // 2.7.0 (#683): one topic per step; nothing saved until Initialize; Help opens the guide; Back keeps what was typed
   await expect(page.getByRole("heading", { name: "Welcome to PennyWarden" })).toBeVisible();
   await expect(page.getByTestId("setup-step")).toHaveText("Step 1 of 7");
+  // the Light/Dark button: Light by default; the choice carries over to the Administrator (back to Light here)
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.getByRole("button", { name: "Switch to dark mode" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.getByRole("button", { name: "Switch to light mode" }).click();
   await page.getByRole("button", { name: "Next" }).click();
   await expect(page.getByTestId("setup-step")).toHaveText("Step 2 of 7");
   await expect(page.getByText("On this computer, the first user holds every role")).toBeVisible();

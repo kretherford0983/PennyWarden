@@ -61,7 +61,7 @@ found.sort(reverse=True)
                                                "docs": [x for _, x in found]}, indent=1) + "\n")
 PY
 for s in dashboard budgets register audit-report-transaction fundraiser payment check-print invoices invoice \
-         whats-new-reminders whats-new-repeat whats-new-required-docs; do    # 2.7.0: scripts/site_screenshots.mjs
+         whats-new-reminders whats-new-repeat whats-new-required-docs; do    # scripts/readme_screenshots.mjs
   cp "$ROOT/docs/screenshots/readme/$s.png" "$OUT/screenshots/"
 done
 cp "$ROOT/docs/guide/img/setup-review.png" "$OUT/screenshots/"   # 2.7.0 (#683): the setup's last step
