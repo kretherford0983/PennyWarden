@@ -1472,7 +1472,8 @@ def build_count_sheet(db: Session, ctx, fr: Fundraiser | None, signers: list[tup
               Spacer(1, 8), PM("Notes: ______________________________________________________________________________________", "body"),
               Spacer(1, 9), PM("_" * 92, "body"),   # always two notes lines
               Spacer(1, 10),
-              P(f"We, the undersigned, counted the cash and checks received for {fr_name} and agree with the amounts "
+              P("We, the undersigned, counted the cash and checks received for "
+                f"{fr.name if fr else 'the above listed fundraiser'} and agree with the amounts "
                 "recorded on this sheet.", "body"), Spacer(1, 4)]
         # 1.6.7: one row per person. A chosen signer: the signature line with the name (and title) under it, and
         # the date. A blank row: Signature | Printed | Date, all filled in by hand.

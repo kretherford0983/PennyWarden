@@ -377,7 +377,7 @@ who has no financial access, can relax these controls — accepted (decision 1);
 - **#703:** `--surface-3` is now defined for both themes.
 
 **2.7.0 — Blank cash count sheet (#712, Kyle 2026-12-29; extends CR-038).** `GET /api/fundraisers/blank/count-sheet` prints the
-sheet with lines for the fundraiser's name and date (both pages and the statement); same options and permission as with a
+sheet with lines for the fundraiser's name and date (both pages; the statement says "the above listed fundraiser"); same options and permission as with a
 fundraiser, audited on the workspace with `blank`. AC-COUNT-BLANK-001 in `tests/test_v164_cancel_count_sheet.py`.
 
 **2.7.0 — Rejected budgets (#704, decided with Kyle 2026-12-29).** No migration. "Unused" = `budgets.rejected_unused`:
