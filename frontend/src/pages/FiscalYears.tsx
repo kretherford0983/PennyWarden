@@ -3,6 +3,7 @@ import { api, money, qs } from "../api";
 import { ErrorBox, Field, FyStatus, Loading, Modal, useConfirmable, GuardedForm } from "../components";
 import { useMe } from "../App";
 import { Link, useRouter } from "../router";
+import { FyIdentityFields, useContinuity } from "./FiscalYearForm";
 import { reportPath } from "./reports/registry";
 
 export default function FiscalYears() {
@@ -57,7 +58,7 @@ function CreateFy({ list, onClose }: { list: any[]; onClose: () => void }) {
   const [f, setF] = useState({ identifier: "", start_date: start0, end_date: end0, copy_from: "" });
   const [source, setSource] = useState<any>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
-  const [pre, setPre] = useState<any[]>([]);
+  const pre = useContinuity(f.start_date, f.end_date);
   const [err, setErr] = useState<unknown>(null);
   const { run, dialog } = useConfirmable();
   useEffect(() => {
@@ -67,10 +68,6 @@ function CreateFy({ list, onClose }: { list: any[]; onClose: () => void }) {
       setSelected(new Set([...t.income, ...t.expense].map((b: any) => b.id)));
     });
   }, [f.copy_from]);
-  useEffect(() => {
-    if (!f.start_date || !f.end_date) return;
-    api.post("/api/fiscal-years/continuity-check", { start_date: f.start_date, end_date: f.end_date }).then((r) => setPre(r.warnings), () => setPre([]));
-  }, [f.start_date, f.end_date]);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setErr(null);
@@ -88,12 +85,7 @@ function CreateFy({ list, onClose }: { list: any[]; onClose: () => void }) {
     <Modal title="New Fiscal Year" onClose={onClose} wide>
       <GuardedForm onSubmit={submit}>
         <ErrorBox error={err} />
-        <Field label="Identifier" hint={`Displayed as FY${f.identifier || "…"}`}><input required pattern="[A-Za-z0-9-]{1,20}" value={f.identifier} onChange={(e) => setF({ ...f, identifier: e.target.value })} /></Field>
-        <div className="row">
-          <Field label="Start date"><input required type="date" value={f.start_date} onChange={(e) => setF({ ...f, start_date: e.target.value })} /></Field>
-          <Field label="End date"><input required type="date" value={f.end_date} onChange={(e) => setF({ ...f, end_date: e.target.value })} /></Field>
-        </div>
-        {pre.map((w) => <div key={w.code} className="alert warn" role="alert"><strong>{w.message}</strong></div>)}
+        <FyIdentityFields value={f} onChange={(v) => setF({ ...f, ...v })} warnings={pre} />
         {last && !pre.length && f.start_date ? <p className="hint">Normal consecutive start date: {start0}</p> : null}
         <Field label="Copy budgets from (optional)">
           <select value={f.copy_from} onChange={(e) => setF({ ...f, copy_from: e.target.value })}>

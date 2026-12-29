@@ -3,6 +3,11 @@
 Click a year to see its Income and Expense budgets with each quarter's activity, the year's actual and what remains,
 its status, its lifecycle dates, its documents, the documentation review and the closure readiness.
 
+**Edit…** (Budget Manager, Draft years only) corrects the identifier, the start date and the end date. The new name shows
+everywhere at once, and the change is in the audit log. New dates that leave a gap or overlap another year ask you to
+confirm, and so do dates that would leave transactions on this year's budgets outside the year. Approving the year locks
+its name and dates, so check them first.
+
 **Documents.** Each document is filed as:
 - **Approval document** — the signed approval or the minutes. Needed before **Approve…**. If your organization produces
   none, use **Mark as no approval document** (a warning then stays on the year).

@@ -38,6 +38,13 @@ reminder's budget link following into the next Fiscal Year.
   about it can change.
 - Database: migration `0096_required_documentation`.
 
+### Fiscal Years
+- **Edit a Draft Fiscal Year** (#698). A Budget Manager can correct a Draft year's identifier and dates with **Edit…** on
+  its page. Dates that leave a gap, overlap another year or leave the year's transactions outside it ask for
+  confirmation. Approving still locks the name and dates.
+- **A typed "FY" is dropped** (#698): `FY2027` and `2027` both create **FY2027** (it used to become FYFY2027). A Draft
+  year already named that way can be corrected with **Edit…**.
+
 ### Reminders
 - **More ways to repeat an organization reminder** (#642): on a weekday of the month (the first to fourth, or the
   last — e.g. the fourth Friday), on certain days of the week (e.g. every Monday and Thursday), or on the last day of the

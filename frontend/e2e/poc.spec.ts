@@ -543,6 +543,17 @@ test("AC-FY-004 / AC-REG-015: UI confirmation flows (gap warning, void)", async 
   await conf.getByLabel(/explicitly confirm/).check();
   await conf.getByRole("button", { name: "Confirm and continue" }).click();
   await expect(page.getByRole("heading", { name: /FY2029/ })).toBeVisible();
+  // #698: a Draft year's identifier can be corrected, and a typed FY is dropped
+  await page.getByRole("button", { name: "Edit…" }).click();
+  const edit = page.getByRole("dialog", { name: "Edit FY2029" });
+  await edit.getByLabel("Identifier").fill("FY2029X");
+  await expect(edit).toContainText("Displayed as FY2029X");
+  await edit.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("heading", { name: /^FY2029X/ })).toBeVisible();
+  await page.getByRole("button", { name: "Edit…" }).click();
+  await page.getByRole("dialog", { name: "Edit FY2029X" }).getByLabel("Identifier").fill("2029");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("heading", { name: /^FY2029 / })).toBeVisible();
   await logout(page);
   await login(page, "ru1", "Brand-New-Pass-99");
   await page.getByRole("link", { name: "Register" }).click();

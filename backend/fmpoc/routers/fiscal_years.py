@@ -7,8 +7,8 @@ from sqlalchemy.orm import Session
 
 from ..deps import Ctx, get_db, require
 from ..models import FiscalYear
-from ..schemas import (ApprovalNoAttachmentIn, FiscalYearApproveIn, FiscalYearCloseIn, FiscalYearCreateIn,
-                       FiscalYearUpdateIn)
+from ..schemas import (ApprovalNoAttachmentIn, FiscalYearApproveIn, FiscalYearCloseIn, FiscalYearContinuityIn,
+                       FiscalYearCreateIn, FiscalYearUpdateIn)
 from ..services import budgets as bsvc
 from ..services import fiscal_years as svc
 from ..services import register as rsvc
@@ -29,12 +29,12 @@ def natural(date: dt.date = Query(...), db: Session = Depends(get_db), ctx: Ctx 
 
 
 @router.post("/continuity-check")
-def continuity_check(body: FiscalYearUpdateIn, db: Session = Depends(get_db),
+def continuity_check(body: FiscalYearContinuityIn, db: Session = Depends(get_db),
                      ctx: Ctx = Depends(require("fiscal_year.manage"))):
     if not body.start_date or not body.end_date:
         return {"warnings": []}
     return {"warnings": [w.as_dict() for w in svc.continuity_warnings(db, ctx.workspace_id, body.start_date,
-                                                                          body.end_date, None)]}
+                                                                          body.end_date, body.fiscal_year_id)]}
 
 
 @router.post("", status_code=201)
