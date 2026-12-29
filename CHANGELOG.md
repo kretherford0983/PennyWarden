@@ -47,6 +47,10 @@ reminder's budget link following into the next Fiscal Year.
 - **The period report compares a renumbered budget with the one it continues** (#700). Last year's figures were matched by
   Budget ID only; the *Continues* link now comes first.
 
+### Events & Fundraisers
+- **Print the Cash count sheet without a fundraiser** (#712): choose *Blank (no fundraiser)* to keep spare sheets; the name and
+  date are filled in by hand.
+
 ### Required documentation
 - **An organization can choose which documents are required to approve and close a Fiscal Year** (#673). New in
   System/About → General and on the setup screen: **Budget Approval** — Audit Approval Documentation; **Fiscal Year
