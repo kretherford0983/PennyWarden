@@ -393,6 +393,10 @@ status REJECTED and no live allocation on it or its sub-budgets (a voided transa
 - A changed Draft amount is recorded in the audit log only (Kyle).
 - ACs **AC-BUD-REJ-001..006** in `tests/test_v270_rejected_budgets.py`; E2E *#704*. Guide: *Manage budgets*.
 
+**2.7.0 — "Expenses over budget" in the period report (#720).** The highlight counted Income budgets above budget as over
+(CR-019). `period_report` highlights: `budgets_over` / `budgets_within` count expense main budgets, `sub_budgets_over` names the
+expense sub-budgets that are over. AC-RPT-OVER-001 in `tests/test_v230_period_report.py`.
+
 **2.7.0 — Budget cheat sheet (#711, from Kyle's sample 2026-12-29).** No migration.
 - **BR-RPT-CHEAT-001** `GET /api/reports/budget-cheat-sheet` (PDF, `financial.view`, audited) lists `budgets.selectable` of a
   Draft or Approved Fiscal Year without Budget 0 or amounts; Other reads "<budget> (Other)" and comes last. A Draft is marked.
