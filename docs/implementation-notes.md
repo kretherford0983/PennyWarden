@@ -311,6 +311,19 @@ Pictures: `scripts/docs_setup_screenshots.mjs` (fresh server, made-up data, stop
 - ACs **AC-REM-REP-001..004** in `tests/test_v270_reminder_repeat_patterns.py`; E2E *#642*. Guide: *Reminders →
   Repeating reminders*.
 
+**2.7.0 — Edit a Draft Fiscal Year, and a typed FY (#698, decided with Kyle 2026-12-29).** No migration; existing years
+aren't renamed. UI: `pages/FiscalYearForm.tsx` (fields shared by New and Edit).
+- **BR-FY-EDIT-001** (extends BR-005) a leading `FY` in the identifier is dropped on create and edit: any case, repeated,
+  with spaces or hyphens after it (`schemas._drop_fy_prefix`). `FY` alone is refused. The duplicate check comes after.
+- **BR-FY-EDIT-002** a Budget Manager changes the identifier and dates of a Draft year (`PATCH /api/fiscal-years/{id}`,
+  audited `FISCAL_YEAR_UPDATED`); Approved and Closed years stay fixed (BR-011).
+- **BR-FY-EDIT-003** changed dates need confirmation for a gap or overlap (BR-006/007) and when transactions on the year's
+  budgets would fall outside them (`FY_TRANSACTIONS_OUTSIDE`). No Fiscal Year review items are created for those; the
+  *outside* column shows them. `continuity-check` takes `fiscal_year_id`, so a year can't overlap itself. Repeating
+  reminders' links are followed again (#626).
+- ACs **AC-FY-EDIT-001..006** in `tests/test_v270_edit_fiscal_year.py`; E2E *#698*. Guide: creating a Fiscal Year and the
+  Fiscal Year page.
+
 **2.7.0 — Required documentation settings (#673, decided with Kyle 2026-12-28).** Migration
 `0096_required_documentation`: `workspace.require_approval_document`, `require_audit_signoff`,
 `require_cleared_to_close` (default on), and `fiscal_year.approved_requirements` / `closed_requirements` (JSON: the

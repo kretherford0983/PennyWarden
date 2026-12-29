@@ -145,6 +145,26 @@ def copy_budgets(db: Session, ctx, source: FiscalYear, target: FiscalYear, paren
     return created
 
 
+def _transactions_outside(db: Session, fy: FiscalYear, start: dt.date, end: dt.date) -> list[Warning_]:
+    """2.7.0 (#698, BR-FY-EDIT-003): transactions on this year's budgets that are inside its current dates and would be
+    outside the new ones."""
+    n = db.scalar(
+        select(func.count(func.distinct(RegisterTransaction.id)))
+        .join(TransactionAllocation, TransactionAllocation.transaction_id == RegisterTransaction.id)
+        .join(Budget, Budget.id == TransactionAllocation.budget_id)
+        .where(Budget.fiscal_year_id == fy.id, TransactionAllocation.removed_at.is_(None),
+               RegisterTransaction.status == "ACTIVE",
+               RegisterTransaction.transaction_date.between(fy.start_date, fy.end_date),
+               ~RegisterTransaction.transaction_date.between(start, end)))
+    if not n:
+        return []
+    what = "1 transaction" if n == 1 else f"{n} transactions"
+    return [Warning_("FY_TRANSACTIONS_OUTSIDE",
+                     f"WARNING: {what} on this Fiscal Year's budgets would fall outside the new dates. The budgets "
+                     f"stay the same, but the amounts move out of the quarters and show as outside the Fiscal Year.",
+                     transaction_count=n)]
+
+
 def update(db: Session, ctx, fy: FiscalYear, data) -> FiscalYear:
     if fy.status != "DRAFT":
         raise conflict("INVALID_STATE", "Only Draft Fiscal Years can be edited; identity is preserved after approval.")
@@ -158,16 +178,21 @@ def update(db: Session, ctx, fy: FiscalYear, data) -> FiscalYear:
                                                  func.upper(FiscalYear.identifier) == ident, FiscalYear.id != fy.id)):
             raise conflict("DUPLICATE_IDENTIFIER", f"FY{ident} already exists.")
         fy.identifier, fy.display_name = ident, f"FY{ident}"
-    warnings = []
+    warnings, dates_changed = [], False
     if (start, end) != (fy.start_date, fy.end_date):
-        warnings = continuity_warnings(db, ctx.workspace_id, start, end, fy.id)
+        continuity = continuity_warnings(db, ctx.workspace_id, start, end, fy.id)
+        warnings = continuity + _transactions_outside(db, fy, start, end)
         require_confirmations(warnings, data.confirmations)
-        fy.exception_confirmed = ",".join(sorted(w.code for w in warnings)) or None
+        fy.exception_confirmed = ",".join(sorted(w.code for w in continuity)) or None
+        dates_changed = True
     fy.start_date, fy.end_date = start, end
     fy.updated_by_user_id = ctx.user.id
     db.flush()
     audit.record(db, ctx, "FISCAL_YEAR_UPDATED", "fiscal_year", fy.id, before,
                  {**snapshot(fy), "confirmed_warnings": [w.code for w in warnings]})
+    if dates_changed:
+        from . import reminders as rsvc
+        rsvc.relink_open(db, ctx)   # 2.7.0 (#626): a repeating reminder's link follows the year that covers its date
     return fy
 
 

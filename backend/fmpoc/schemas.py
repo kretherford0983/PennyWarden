@@ -7,7 +7,7 @@ import datetime as dt
 import re
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, field_validator
 
 Str = lambda n: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=n)]  # noqa: E731
 OptStr = lambda n: Annotated[str | None, StringConstraints(strip_whitespace=True, max_length=n)]  # noqa: E731
@@ -167,7 +167,19 @@ class PasswordResetIn(In):
 
 
 # ------------------------------------------------------------------ fiscal years
-FY_IDENTIFIER = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Za-z0-9-]{1,20}$")]
+def _drop_fy_prefix(v):
+    """2.7.0 (#698, BR-FY-EDIT-001): PennyWarden adds FY itself, so a typed one ("FY2027", "fy 2027", "FY-2027") is
+    dropped before the identifier is checked."""
+    if not isinstance(v, str):
+        return v
+    out = re.sub(r"^\s*(?:FY[\s-]*)+", "", v, flags=re.IGNORECASE)
+    if v.strip() and not out.strip():
+        raise ValueError("Enter the year after FY, for example 2027.")
+    return out
+
+
+FY_IDENTIFIER = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Za-z0-9-]{1,20}$"),
+                          BeforeValidator(_drop_fy_prefix)]
 
 
 class FiscalYearCreateIn(In):
@@ -184,6 +196,10 @@ class FiscalYearUpdateIn(In):
     start_date: OptDate = None
     end_date: OptDate = None
     confirmations: Confirmations = []
+
+
+class FiscalYearContinuityIn(FiscalYearUpdateIn):
+    fiscal_year_id: int | None = None         # 2.7.0 (#698): the year being edited, left out of the check
 
 
 class FiscalYearApproveIn(In):
