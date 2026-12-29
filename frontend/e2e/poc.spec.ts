@@ -5614,3 +5614,25 @@ test("2.7.0 (#642): repeat patterns - the fourth Friday of every month, weekdays
   }
   await logout(page);
 });
+
+test("2.7.0 (#704): rejected budgets are hidden once the year is approved, and shown on request", async ({ page }) => {
+  await login(page, "bm1");
+  const post = await apiAs(page);
+  const fy = await (await post("/api/fiscal-years", { identifier: "2046", start_date: "2045-07-01", end_date: "2046-06-30", confirmations: ["FY_GAP"] })).json();
+  const mk = async (code: string, name: string) => (await (await post("/api/budgets", { fiscal_year_id: fy.id, code, name, budget_type: "EXPENSE", amount: "700.00" })).json()).id;
+  await mk("51", "Fundraisers");
+  await mk("52", "Raffle");
+  await page.goto(`/budgets?fiscal_year_id=${fy.id}`);
+  await rowAction(page, /52 Raffle/, "Reject");
+  const d = page.getByRole("dialog", { name: /Reject/ });
+  await d.getByLabel("Reason (required)").fill("Voted down");
+  await d.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByRole("row", { name: /52 Raffle/ })).toContainText("Rejected: Voted down");   // Draft: still listed
+  expect((await post(`/api/fiscal-years/${fy.id}/approval-no-attachment`, { no_attachment: true, reason: "Test" })).status()).toBe(200);
+  expect((await post(`/api/fiscal-years/${fy.id}/approve`, { confirm_irreversible: true })).status()).toBe(200);
+  await page.reload();
+  await expect(page.getByRole("row", { name: /51 Fundraisers/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /52 Raffle/ })).toHaveCount(0);
+  await page.getByLabel("Show rejected expense budgets (1)").click();
+  await expect(page.getByRole("row", { name: /52 Raffle/ })).toContainText("requested $700.00");
+});

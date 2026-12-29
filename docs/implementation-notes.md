@@ -355,6 +355,19 @@ who has no financial access, can relax these controls — accepted (decision 1);
   confirmation dialog in E2E *#673*. Guide: new page *System/About → Required documentation*; approving, closing, the
   Fiscal Year page, changing a transaction, the first start and who does what updated.
 
+**2.7.0 — Rejected budgets (#704, decided with Kyle 2026-12-29).** No migration. "Unused" = `budgets.rejected_unused`:
+status REJECTED and no live allocation on it or its sub-budgets (a voided transaction counts as one).
+- **BR-BUD-REJ-001** (amends BR-025) the budget tree marks unused rejected budgets `hidden_rejected` when the Fiscal Year isn't
+  Draft; the pages hide them behind *Show rejected*. The API still returns them, and the Audit and Close reports still list
+  them (the record).
+- **BR-BUD-REJ-002** the Budget Review lists a budget only for the years it was valid, in Draft years too:
+  `budget_planning.structure` leaves unused rejected budgets out, prior years skip them ("—", not in Avg), and the line's
+  last valid year is shown as *not in <year>*. The Budget proposal no longer matches last year's budget to a rejected one.
+- **BR-BUD-REJ-003** (amends BR-027) `copy_budgets` skips rejected budgets and sub-budgets.
+- **BR-BUD-REJ-004** *Delete budget…* is in the row menu of a rejected or inactive Draft budget (`budget.delete`, as before).
+- A changed Draft amount is recorded in the audit log only (Kyle).
+- ACs **AC-BUD-REJ-001..006** in `tests/test_v270_rejected_budgets.py`; E2E *#704*. Guide: *Manage budgets*.
+
 **2.7.0 — Change a Draft budget's ID (#700, decided with Kyle 2026-12-29).** No migration.
 - **BR-BUD-ID-001** (extends BR-021, BR-027) `PATCH /api/budgets/{id}` takes `code` while the budget and its Fiscal Year are
   Draft; otherwise 409 `BUDGET_ID_FIXED`, also on an unlocked approved budget. An unchanged code is always accepted.

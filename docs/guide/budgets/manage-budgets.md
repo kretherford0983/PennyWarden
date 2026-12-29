@@ -4,9 +4,14 @@
   the earlier year's budget it continues. The new ID must not be in use in that Fiscal Year. Approving fixes the ID.
 - **Unlock** an approved budget to amend it: a reason is required and recorded. **Lock** it again before closing the
   year.
-- **Reject** a budget: its allowed amount becomes zero, its existing transactions stay, and no new ones can be allocated
-  to it.
+- **Reject** a budget when the whole budget is turned down: its allowed amount becomes zero, its existing transactions
+  stay, and no new ones can be allocated to it. It can't be undone. If only the amount is turned down, edit the amount
+  instead.
+  - Once the year is approved, rejected budgets are hidden. Tick **Show rejected** above the table to see them with the
+    requested amount and the reason. One that has transactions always shows, so the rows add up to the total.
+  - They aren't copied into a new year.
 - **Inactivate** a budget you no longer use; it stays in history.
 - **Delete budget…** (Budget Admin only) removes a budget of a year that is not approved yet — for example one copied by
-  mistake — if it has no transactions or sub-budgets. A reason is required; Auditors still see it as *Deleted*.
+  mistake — if it has no transactions or sub-budgets. A reason is required; Auditors still see it as *Deleted*. It is in
+  **Edit**, or in the row menu of a rejected or inactive budget.
 - Click a budget's code or name to open the Register filtered to that budget.
