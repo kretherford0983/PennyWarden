@@ -12,6 +12,8 @@ In the Budget Review:
   budget shows "—", because that money is what Other holds today. The averages follow the same rows;
 - **Other** is listed first, beside the main budget, while any year shown is like that, and last again after that;
 - *history on Other* means a sub-budget had no line of its own that year; any money for it is in Other's amount.
+- *included in …* names the budget as it is in the report's own Fiscal Year, so you can find it on the report. A budget's
+  **History** shows the name it had that year.
 
 **Years before PennyWarden**
 1. Open a budget's **History → Add an earlier year**.

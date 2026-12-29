@@ -524,9 +524,31 @@ def budget_review(db: Session, ctx, fy: FiscalYear, *, years: int = 3, projected
 
     from . import budget_inclusions as incl
 
+    def name_now(m) -> str | None:
+        """2.7.0 polish (#702, BR-BUD-MOVE-005): the budget a year was included in, by its name in the reported Fiscal
+        Year, so the name is one the report shows: 51 renumbered to 50 reads "50 Fundraisers", or "50-00 Other" when
+        that is where its figures are. None (= the name it had) when it isn't in the reported year."""
+        if m.included_former_budget_id:
+            x = hist.continued_by(db, db.get(FormerBudget, m.included_former_budget_id))
+        else:
+            x = db.get(Budget, m.included_budget_id)
+        if x is None:
+            return None
+        other = x.is_other
+        cur = db.get(Budget, x.parent_budget_id) if other else x
+        flat, seen = simple(cur), set()
+        while cur is not None and cur.fiscal_year_id != fy.id and cur.id not in seen:
+            seen.add(cur.id)
+            cur = bsvc._continued_by(db, cur.id)
+        if cur is None or cur.fiscal_year_id != fy.id or bsvc.rejected_unused(db, cur):
+            return None
+        if cur.parent_budget_id is None and (other or flat) and not simple(cur):
+            cur = _other_of(db, cur) or cur
+        return f"{_code(db, cur)} {cur.name}"
+
     def marks_of(b: Budget, cells: list) -> list:
         """2.3.0 (#414): per year, "included in ..." where the budget has no figures and a Budget Manager marked it."""
-        m = incl.notes_for(db, b, first)
+        m = incl.notes_for(db, b, first, name_now)
         if not m:
             return [None] * len(cells)
         return [m.get(("fy", y.id) if kind == "fy" else ("entered", y)) if c is None else None
