@@ -185,6 +185,29 @@ def _members(db: Session, fy: FiscalYear) -> dict[int, list[int]]:
     return out
 
 
+def _prior_matches(tree: dict, prior: dict) -> dict[int, int]:
+    """Budget id -> the prior year's budget it is compared with. 2.7.0 (#700, BR-BUD-ID-003): the budget it continues,
+    whatever its ID was; without a link, the same ID and type, unless another budget continues that one. Sub-budgets
+    (and Other) without a link are looked up by their code under their parent's match."""
+    rows, prior_rows = tree["income"] + tree["expense"], prior["income"] + prior["expense"]
+    known = {x["id"] for r in prior_rows for x in [r, *r["children"]]}
+    linked = {x["id"]: x["continues_budget_id"] for r in rows for x in [r, *r["children"]]
+              if x["continues_budget_id"] in known}
+    taken = set(linked.values())
+    top = {(r["budget_type"], r["code"]): r["id"] for r in prior_rows if r["id"] not in taken}
+    subs = {r["id"]: {k["code"]: k["id"] for k in r["children"] if k["id"] not in taken} for r in prior_rows}
+    out = dict(linked)
+    for r in rows:
+        match = linked.get(r["id"]) or top.get((r["budget_type"], r["code"]))
+        if match is None:
+            continue
+        out[r["id"]] = match
+        for k in r["children"]:
+            if k["id"] not in out and k["code"] in subs.get(match, {}):
+                out[k["id"]] = subs[match][k["code"]]
+    return out
+
+
 def _budgets(db: Session, fy: FiscalYear, p: dict, prior_fy: FiscalYear | None, prior: dict | None) -> dict:
     tree = bsvc.tree(db, fy)
     mem = _members(db, fy)
@@ -195,7 +218,8 @@ def _budgets(db: Session, fy: FiscalYear, p: dict, prior_fy: FiscalYear | None, 
                 for n, s, e in quarters(fy)]
     else:
         cols = [("Quarter", active_allocation_totals(db, ids, p["start"], p["cutoff"]))]
-    prior_tot: dict[str, dict] = {}
+    prior_tot: dict[int, dict] = {}
+    prior_of: dict[int, int] = {}
     if prior_fy is not None and prior is not None:
         pt = bsvc.tree(db, prior_fy)
         pmem = _members(db, prior_fy)
@@ -205,15 +229,16 @@ def _budgets(db: Session, fy: FiscalYear, p: dict, prior_fy: FiscalYear | None, 
         for r in pt["income"] + pt["expense"]:
             for x in [r, *r["children"]]:
                 own = pmem.get(x["id"], [x["id"]])
-                prior_tot[f"{x['budget_type']}:{x['display_code']}"] = {
+                prior_tot[x["id"]] = {
                     "period": sum(p_q.get(i, 0) for i in own), "ytd": sum(p_ytd.get(i, 0) for i in own)}
+        prior_of = _prior_matches(tree, pt)
 
     def amounts(x: dict) -> dict:
         from ..money import parse_amount
         own = mem.get(x["id"], [x["id"]])
         act = sum(ytd.get(i, 0) for i in own)
         budgeted = parse_amount(x["amount"])
-        pr = prior_tot.get(f"{x['budget_type']}:{x['display_code']}")
+        pr = prior_tot.get(prior_of.get(x["id"]))
         return {"id": x["id"], "code": x["display_code"], "label": x["label"], "status": x["state"]["label"],
                 "raw_status": x["status"], "budgeted": budgeted,
                 "columns": [sum(c.get(i, 0) for i in own) for _n, c in cols],

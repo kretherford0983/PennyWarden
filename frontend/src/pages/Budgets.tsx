@@ -34,7 +34,9 @@ export default function Budgets() {
   const actions = manage ? {
     onEdit: (r: any) => setModal({ kind: "edit", row: r }),
     onAddChild: (r: any) => setModal({ kind: "create", parent: r }),
+    ...(fy?.status === "DRAFT" ? { onMove: (r: any) => setModal({ kind: "move", row: r }) } : {}),
     onReject: (r: any) => setModal({ kind: "reason", row: r, action: "reject", title: `Reject ${r.label}` }),
+    ...(can("budget.delete") && fy?.status === "DRAFT" ? { onDelete: (r: any) => setModal({ kind: "reason", row: r, action: "delete", title: `Delete ${r.label}` }) } : {}),
     onInactivate: (r: any) => setModal({ kind: "reason", row: r, action: "inactivate", title: `Inactivate ${r.label}` }),
     onUnlock: (r: any) => setModal({ kind: "reason", row: r, action: "unlock", title: `Unlock ${r.label}` }),
     onLock: async (r: any) => { try { await api.post(`/api/budgets/${r.id}/lock`); load(); } catch (e) { setErr(e); } },
@@ -73,6 +75,7 @@ export default function Budgets() {
       ) : fyId ? <Loading /> : null}
       {modal?.kind === "create" ? <BudgetForm fys={fys} fyId={fyId!} parent={modal.parent} onClose={() => setModal(null)} onSaved={done} /> : null}
       {modal?.kind === "edit" ? <BudgetEdit row={modal.row} canDelete={can("budget.delete") && fy?.status === "DRAFT"} onDelete={() => setModal({ kind: "reason", row: modal.row, action: "delete", title: `Delete ${modal.row.label}` })} onClose={() => setModal(null)} onSaved={done} /> : null}
+      {modal?.kind === "move" ? <MoveBudget row={modal.row} rows={modal.row.budget_type === "INCOME" ? tree.income : tree.expense} onClose={() => setModal(null)} onSaved={done} /> : null}
       {modal?.kind === "history" ? <BudgetHistory row={modal.row} manage={manage} onClose={() => { setModal(null); load(); }} /> : null}
       {modal?.kind === "import-history" && fy ? <ImportHistory fy={fy} onClose={() => setModal(null)} onSaved={load} /> : null}
       {modal?.kind === "former" ? <FormerBudgetsDialog fys={fys} manage={manage} onClose={() => setModal(null)} onChanged={load} /> : null}
@@ -122,13 +125,14 @@ function BudgetForm({ fys, fyId, parent, onClose, onSaved }: any) {
 }
 
 function BudgetEdit({ row, onClose, onSaved, canDelete, onDelete }: any) {
-  const [f, setF] = useState({ name: row.name, amount: row.amount, notes: row.notes || "" });
+  const [f, setF] = useState({ code: row.code, name: row.name, amount: row.amount, notes: row.notes || "" });
+  const draft = row.status === "DRAFT";   // 2.7.0 (#700): approval fixes the Budget ID
   const [cont, setCont] = useState(row.continues_former_budget_id ? `f:${row.continues_former_budget_id}` : row.continues_budget_id ? String(row.continues_budget_id) : "");
   const [err, setErr] = useState<unknown>(null);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     try {
-      await api.patch(`/api/budgets/${row.id}`, { name: f.name, amount: f.amount, notes: f.notes || null, ...continuesBody(cont) });
+      await api.patch(`/api/budgets/${row.id}`, { ...(draft ? { code: f.code } : {}), name: f.name, amount: f.amount, notes: f.notes || null, ...continuesBody(cont) });
       onSaved();
     } catch (x) { setErr(x); }
   };
@@ -136,6 +140,12 @@ function BudgetEdit({ row, onClose, onSaved, canDelete, onDelete }: any) {
     <Modal title={`Edit ${row.label}`} onClose={onClose}>
       <GuardedForm onSubmit={submit}>
         <ErrorBox error={err} />
+        {draft ? (
+          <Field label={row.parent_budget_id ? "Sub-budget code" : "Budget ID"}
+            hint={row.parent_budget_id ? "Can be changed until the budget is approved." : "Can be changed until the budget is approved. Its sub-budgets are renumbered with it."}>
+            <input required pattern="[A-Za-z0-9]{1,10}" value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} />
+          </Field>
+        ) : null}
         <Field label="Name"><input required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
         <Field label="Gross amount" hint="Other is recalculated automatically; sub-budgets may not exceed the parent."><input required value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
         <ContinuesField fyId={row.fiscal_year_id} budgetType={row.budget_type} subBudget={!!row.parent_budget_id} budgetId={row.id} value={cont} onChange={setCont} />
@@ -145,6 +155,55 @@ function BudgetEdit({ row, onClose, onSaved, canDelete, onDelete }: any) {
           {canDelete && !row.system_managed ? <button type="button" className="danger delete-apart" onClick={onDelete}>Delete budget…</button> : null}
           <button type="button" onClick={onClose}>Cancel</button><button className="primary" type="submit">Save</button>
         </div>
+      </GuardedForm>
+    </Modal>
+  );
+}
+
+/** 2.7.0 (#702): a standalone Draft budget becomes a sub-budget of another budget of the same type. */
+function MoveBudget({ row, rows, onClose, onSaved }: any) {
+  const parents: any[] = rows.filter((r: any) => r.id !== row.id && r.status === "DRAFT" && r.invoiced_income === row.invoiced_income);
+  const [to, setTo] = useState("");
+  const [code, setCode] = useState("");
+  const [err, setErr] = useState<unknown>(null);
+  const parent = parents.find((p) => String(p.id) === to);
+  const choose = (id: string) => {
+    setTo(id);
+    const used = new Set((parents.find((p) => String(p.id) === id)?.children || []).map((c: any) => c.code));
+    let n = 1;
+    while (used.has(String(n).padStart(2, "0"))) n++;
+    setCode(String(n).padStart(2, "0"));
+  };
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setErr(null);
+    try {
+      await api.post(`/api/budgets/${row.id}/move`, { parent_budget_id: Number(to), code });
+      onSaved();
+    } catch (x) { setErr(x); }
+  };
+  return (
+    <Modal title={`Move ${row.label}`} onClose={onClose}>
+      <GuardedForm onSubmit={submit}>
+        <ErrorBox error={err} />
+        <p>It becomes a sub-budget of the budget you choose. Its amount, notes, earlier years, transactions, events and reminders move with it.</p>
+        <Field label="Move under">
+          <select required value={to} onChange={(e) => choose(e.target.value)}>
+            <option value="">Choose…</option>
+            {parents.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+          </select>
+        </Field>
+        {!parents.length ? <p className="muted">There is no other Draft {row.budget_type === "INCOME" ? "Income" : "Expense"} budget to move it under.</p> : null}
+        {parent ? (
+          <>
+            <Field label="Sub-budget code (e.g. 01)"><input required pattern="[A-Za-z0-9]{1,10}" value={code} onChange={(e) => setCode(e.target.value)} /></Field>
+            <div className="alert info" role="status" data-testid="move-preview">
+              <b>{row.label}</b> becomes <b>{parent.code}-{code} {row.name}</b>.<br />
+              {parent.label}: {money(parent.amount)} → <b>{money((Number(parent.amount) + Number(row.amount)).toFixed(2))}</b>. The Fiscal Year's total doesn't change.
+            </div>
+          </>
+        ) : null}
+        <div className="actions"><button type="button" onClick={onClose}>Cancel</button><button className="primary" type="submit" disabled={!parent}>Move budget</button></div>
       </GuardedForm>
     </Modal>
   );
@@ -164,7 +223,7 @@ function ReasonForm({ row, action, title, onClose, onSaved }: any) {
     <Modal title={title} onClose={onClose}>
       <GuardedForm onSubmit={submit}>
         <ErrorBox error={err} />
-        {action === "reject" ? <p>A rejected budget's allowed amount becomes 0. Existing allocations are preserved.</p> : null}
+        {action === "reject" ? <p>Rejects the whole budget: its allowed amount becomes 0 and this can't be undone. Existing allocations are preserved. If only the amount was turned down, edit the amount instead.</p> : null}
         {action === "unlock" ? <p>Unlocking permits an authorized amendment and is audited.</p> : null}
         {action === "delete" ? (
           <div className="alert warn" role="alert">
@@ -187,7 +246,8 @@ function continuesBody(cont: string) {
   return { continues_budget_id: cont ? Number(cont) : null, continues_former_budget_id: null };
 }
 
-/** 1.8.0 (#89): the earlier budget this one continues - budgets of earlier Fiscal Years, same type and level,
+/** 1.8.0 (#89): the earlier budget this one continues - budgets of earlier Fiscal Years, same type and level (2.7.0,
+ * #702: for a sub-budget also a budget that had no sub-budgets),
  * not already continued by another budget; grouped by Fiscal Year, newest first. 2.2.0 (#381): or a budget from
  * before PennyWarden of the same type (any level) that no other budget continues. */
 function ContinuesField({ fyId, budgetType, subBudget, budgetId, value, onChange }: {
@@ -209,7 +269,7 @@ function ContinuesField({ fyId, budgetType, subBudget, budgetId, value, onChange
   }, [groups, formers]);
   if (groups && formers && !groups.length && !formers.length) return null; // nothing earlier to continue
   return (
-    <Field label="Continues" hint={subBudget ? "The sub-budget of an earlier Fiscal Year, or the budget from before PennyWarden, that this sub-budget continues (optional)."
+    <Field label="Continues" hint={subBudget ? "The sub-budget of an earlier Fiscal Year that this sub-budget continues, or the budget it was when it stood on its own, or one from before PennyWarden (optional)."
       : "The budget of an earlier Fiscal Year, or from before PennyWarden, that this budget continues (optional). History then shows them together."}>
       <select aria-label="Continues budget" value={value} onChange={(e) => onChange(e.target.value)} disabled={groups === null || formers === null}>
         <option value="">— None —</option>

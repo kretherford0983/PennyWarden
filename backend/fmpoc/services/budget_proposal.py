@@ -102,14 +102,14 @@ def build(db: Session, ctx, fy: FiscalYear, today: dt.date, commentary: str | No
                 continue
             prev_rows.append((key, p, None, r["children"]))
             s = _successor(db, p, fy)
-            if s is not None:
+            if s is not None and s.status not in DROPPED:     # 2.7.0 (#704): rejected this year = dropped
                 succ[s.id] = p.id
             for k in r["children"]:
                 if k.status in DROPPED:
                     continue
                 prev_rows.append((key, k, p, []))
                 sk = _successor(db, k, fy)
-                if sk is not None:
+                if sk is not None and sk.status not in DROPPED:
                     succ[sk.id] = k.id
     prev_vals: dict[int, tuple[int, int]] = {}
     for _k, b, parent, kids in prev_rows:
