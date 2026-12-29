@@ -13,6 +13,9 @@ board, the officers or the members — as a PDF report and a presentation (`.ppt
 - Lines are matched to last year through their *continues from* link, else by the same code, so a renamed or
   renumbered budget stays one line. A **new** budget shows "—" for last year. A budget of last year that has **no line
   this year** is listed as *Not in* the new year (for example *Not in FY2028*), so approvers see what was dropped.
+- A budget that **became a sub-budget** keeps its own last year, marked with what it was: *50-03 Trap Shoot (as 53 Trap
+  Shoot)*. If the main budget had no sub-budgets last year, its amounts are on **Other**, listed first, and the main budget
+  shows "—", as in the Budget Review.
 - The **totals** are each year's own totals: last year's budget and actual over all of last year's budgets, the
   proposed total over this year's.
 - The presentation opens with a summary — proposed income, expense and net, each with last year's budget — then the
