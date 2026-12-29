@@ -371,8 +371,13 @@ def _set_links(db: Session, ctx, b: Budget, data, fields) -> None:
         b.continues_former_budget_id = None
 
 
-def lineage(db: Session, b: Budget) -> list[dict]:
-    """The budget and every budget it is linked with, earlier and later, in Fiscal Year order."""
+def has_subs(db: Session, p: Budget) -> bool:
+    """Sub-budgets besides Other; one that was rejected without being used doesn't count (as in the Budget Review)."""
+    return any(not rejected_unused(db, k) for k in children_of(db, p)[0])
+
+
+def _chain(db: Session, b: Budget) -> list[Budget]:
+    """b and every budget it is linked with, earlier and later, in Fiscal Year order."""
     chain, seen = [b], {b.id}
     cur = b
     while cur.continues_budget_id and cur.continues_budget_id not in seen:
@@ -389,6 +394,22 @@ def lineage(db: Session, b: Budget) -> list[dict]:
         chain.append(nxt)
         seen.add(nxt.id)
         cur = nxt
+    return chain
+
+
+def lineage(db: Session, b: Budget) -> list[dict]:
+    """The budget and every budget it is linked with, earlier and later, in Fiscal Year order. 2.7.0 (#702,
+    BR-BUD-MOVE-006): Other has no link of its own and follows its main budget's: that year's Other, or the main budget
+    itself in a year it had no sub-budgets ("51 Fundraisers"), as in the Budget Review."""
+    parent = db.get(Budget, b.parent_budget_id) if b.is_other and b.parent_budget_id else None
+    if parent is not None and not parent.is_budget_zero and has_subs(db, parent):
+        chain = []
+        for p in _chain(db, parent):
+            x = b if p.id == parent.id else children_of(db, p)[1] if has_subs(db, p) else p
+            if x is not None:
+                chain.append(x)
+    else:
+        chain = _chain(db, b)
     totals = active_allocation_totals(db, [x.id for x in chain])
     out = []
     for x in chain:
@@ -690,6 +711,11 @@ def tree(db: Session, fy: FiscalYear, include_hidden: bool = False, include_dele
                 if not x["has_history"]:
                     b = db.get(Budget, x["id"])
                     x["has_history"] = b is not None and hist.has_entries(db, b)
+
+    for r in [*sections["INCOME"], *sections["EXPENSE"]]:       # 2.7.0 (#702): Other follows its main budget's links
+        if r.get("continues_budget_id") or r["id"] in continued:
+            for x in r["children"]:
+                x["has_history"] = x["has_history"] or bool(x["is_other"])
 
     return {
         "fiscal_year": fy_brief(fy),

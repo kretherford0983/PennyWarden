@@ -600,7 +600,7 @@ def budget_review(db: Session, ctx, fy: FiscalYear, *, years: int = 3, projected
         return out
 
     def simple(x: Budget) -> bool:
-        return not any(not k.is_other and not bsvc.rejected_unused(db, k) for k in _kids(db, x.id))
+        return not bsvc.has_subs(db, x)
 
     def without_subs(p: Budget) -> list[bool]:
         """2.7.0 (#702, BR-BUD-MOVE-004): per year shown, whether p's line had no sub-budgets. Years before PennyWarden

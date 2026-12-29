@@ -5663,6 +5663,11 @@ test("2.7.0 (#702): a budget moves under another one and its earlier year follow
   await d.getByRole("button", { name: "Move budget" }).click();
   await expect(page.getByRole("row", { name: /71-03 Skeet Night/ })).toContainText("$800.00");
   await expect(page.getByRole("row", { name: /71-00 Other/ })).toContainText("$4,500.00");
+  await page.getByRole("button", { name: /^History of 71-00/ }).click();     // Other follows its main budget's link
+  const hd = page.getByRole("dialog", { name: /History of 71-00/ });
+  await expect(hd.getByRole("row", { name: /FY2048/ })).toContainText("Summer Events");
+  await expect(hd.getByTestId("follows-main")).toContainText("71 Summer Events");
+  await hd.getByRole("button", { name: "Close" }).last().click();
   await page.goto("/reports/budget-review");
   await page.getByLabel("Budget Review Fiscal Year").selectOption(String(fy.id));
   await page.getByRole("button", { name: "Run report" }).click();

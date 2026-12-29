@@ -251,3 +251,40 @@ def test_included_in_uses_the_names_of_the_reported_year(env, years):
     # the budget's own History keeps the name it had that year
     h = env.bm.get(f"/api/budgets/{a['id']}/history/entered").json()["inclusions"][0]
     assert h["included_in"] == "51 Fundraisers"
+
+
+def test_history_of_other_shows_its_earlier_years(env, years):
+    """Kyle, 2026-12-29: the History window of Other matches the Budget Review."""
+    new, old = years["new"], years["old"]
+    hist = lambda b: [(x["fiscal_year"]["display_name"], x["code"], x["name"], x["amount"], x["actual"], x["this"])     # noqa: E731
+                      for x in env.bm.get(f"/api/budgets/{b['id']}/history").json()]
+    entered = lambda b: env.bm.get(f"/api/budgets/{b['id']}/history/entered").json()     # noqa: E731
+    assert move(env, years["trap"], years["fr"]).status_code == 200
+    other = rows(env, new)["51-00"]
+    assert other["has_history"] is True
+    assert hist(other) == [("FY2026", "51", "Fundraisers", "4500.00", "100.00", False),
+                           ("FY2027", "51-00", "Other", "4500.00", "0.00", True)]
+    v = entered(other)
+    assert [(e["fiscal_year_label"], e["code_shown"], e["budgeted"], e["actual"]) for e in v["entries"]] == [("FY2025", "51", "4000.00", "5434.02")]
+    assert v["follows"]["id"] == years["fr"]["id"] and v["can_enter"] is False
+    # a mark made before the link (as when rebuilding by hand) is not counted: that year has figures
+    link = lambda to: env.bm.patch(f"/api/budgets/{years['fr']['id']}", {"continues_budget_id": to}).status_code     # noqa: E731
+    assert link(None) == 200
+    m = env.bm.post(f"/api/budgets/{other['id']}/history/inclusions", {"fiscal_year_id": old["id"], "included_budget_id": years["fr26"]["id"]})
+    assert m.status_code == 201, m.text
+    assert link(years["fr26"]["id"]) == 200
+    assert [m["counted"] for m in entered(other)["inclusions"]] == [False]
+    # the main budget keeps its own History; a year later Other's line goes through this year's Other
+    assert [h[1] for h in hist(years["fr"])] == ["51", "51"] and entered(years["fr"])["follows"] is None
+    later = env.fy("2028", "2027-07-01", "2028-06-30", copy_from_fiscal_year_id=new["id"], copy_budget_ids=[years["fr"]["id"]])
+    assert [h[1] for h in hist(rows(env, later)["51-00"])] == ["51", "51-00", "51-00"]
+    assert [h[1] for h in hist(rows(env, later)["51-03"])] == ["53", "51-03", "51-03"]
+
+
+def test_history_of_other_without_a_link_is_its_own(env, years):
+    env.budget(years["new"]["id"], "01", "Kid", amount="1.00", parent=years["fr"]["id"])
+    assert env.bm.patch(f"/api/budgets/{years['fr']['id']}", {"continues_budget_id": None}).status_code == 200
+    other = rows(env, years["new"])["51-00"]
+    h = env.bm.get(f"/api/budgets/{other['id']}/history").json()
+    v = env.bm.get(f"/api/budgets/{other['id']}/history/entered").json()
+    assert [x["code"] for x in h] == ["51-00"] and v["entries"] == [] and v["follows"] is None and v["can_enter"] is True
