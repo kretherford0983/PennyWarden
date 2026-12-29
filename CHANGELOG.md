@@ -26,6 +26,9 @@ reminder's budget link following into the next Fiscal Year.
   with new pictures from the made-up demo organization, plus what 2.5 and 2.6 added. The demo organization gains a few
   reminders with the new repeat patterns.
 
+### Reports
+- **Budget cheat sheet** (#711): the year's budget IDs and names on one page, to keep beside the register.
+
 ### Budgets
 - **Move a budget under another one** (#702). In a Draft year, **Move to another budget…** makes a budget a sub-budget of
   another. Its amount, transactions, events, reminders and earlier years go with it, and the main budget's amount goes up to
