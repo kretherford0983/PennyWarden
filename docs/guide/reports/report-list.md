@@ -14,6 +14,15 @@
 | **Invoice reports** | See [Invoice reports](../invoices/invoice-reports.md). |
 | **Restore re-entry reports** | After a restore: what was entered after the backup, to enter again. |
 
+## How "Expenses over budget" is counted
+
+The highlight in the Quarterly / Annual report counts the **expense** budgets that have spent more than their budgeted
+amount so far this year.
+
+- A budget with sub-budgets counts **once**, by its own total. A sub-budget that is over is named under the count, even when
+  its main budget is within budget; when there are several, their number is shown and the notes list them.
+- Income budgets aren't counted: income above budget is good news.
+
 ## Table of contents in the Audit and Close reports
 
 The End of Year Audit and Fiscal Year Close reports have an **Include table of contents** option, on by default (the

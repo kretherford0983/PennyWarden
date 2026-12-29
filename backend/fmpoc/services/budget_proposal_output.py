@@ -58,7 +58,7 @@ def table_rows(rep: dict, key: str) -> tuple[list[list[str]], list[int]]:
     for r in sec["rows"]:
         rows.append(_row_values(rep, r, r["label"]))
         for c in r["children"]:
-            rows.append(_row_values(rep, c, "    " + c["label"]))
+            rows.append(_row_values(rep, c, "    " + c["label"] + (f" (as {c['previous_as']})" if c["previous_as"] else "")))
     for r in sec["not_in_year"]:
         rows.append(_row_values(rep, r, ("    " if r["level"] == "sub" else "") + r["label"], dropped=True))
     t = sec["total"]

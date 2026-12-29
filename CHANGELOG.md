@@ -27,6 +27,8 @@ reminder's budget link following into the next Fiscal Year.
   reminders with the new repeat patterns.
 
 ### Reports
+- **The Quarterly / Annual report no longer counts extra income as "over budget"** (#720). *Expenses over budget* counts only
+  overspent expense budgets, and names sub-budgets that are over.
 - **Budget cheat sheet** (#711): the year's budget IDs and names on one page, to keep beside the register.
 
 ### Budgets
@@ -38,6 +40,9 @@ reminder's budget link following into the next Fiscal Year.
   then listed first, and the main budget shows "—".
 - In the Budget Review, *included in …* names a budget as it is in the report's own year, so a renumbered or moved budget can
   be found on the report (#702).
+- The **History** of an Other shows its earlier years, from when its main budget had no sub-budgets (#702).
+- The **Budget proposal** compares moved budgets with their own last year, in the PDF and the presentation (#702): *50-03 Trap
+  Shoot (as 53 Trap Shoot)*. Last year's amounts of a main budget that had no sub-budgets are on its **Other**.
 - The Budget Review's main budget rows are readable in dark mode (#703).
 - **Rejected budgets no longer clutter the year** (#704). Once a Fiscal Year is approved, its rejected budgets are hidden on
   the Budgets and Fiscal Year pages; **Show rejected** brings them back with the requested amount and the reason. One with

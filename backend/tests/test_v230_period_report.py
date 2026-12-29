@@ -199,3 +199,28 @@ def test_income_above_budget_reads_as_above_budget(env, base, today):
     prs = Presentation(io.BytesIO(r.content))
     cells = [c.text for s in prs.slides for sh in s.shapes if sh.has_table for row in sh.table.rows for c in row.cells]
     assert "+$1,000.00 above budget" in cells and "-$1,000.00" not in cells
+
+
+def test_ac_rpt_over_001_only_expenses_are_over_budget(env, base, today):
+    """Kyle, 2026-12-29: his Annual report said 6 over budget; 3 of them were Income budgets above budget."""
+    fy, acct = base["fy"]["id"], base["acct"]["id"]
+    env.budget(fy, "4100", "Below plan", "INCOME", "900.00")               # nothing received: not "within budget" either
+    env.budget(fy, "22", "Sunshine", amount="10.00")
+    top = env.budget(fy, "50", "Fundraisers", amount="100.00")
+    kids = [env.budget(fy, c, n, amount="10.00", parent=top["id"]) for c, n in (("03", "Trap Shoot"), ("04", "Raffle"), ("05", "Kiwanis"))]
+    sun = next(o["id"] for o in env.selectable(fy, "WITHDRAWAL") if o["label"] == "22 Sunshine")
+    env.txn(acct, "DEPOSIT", [{"budget_id": base["inc_leaf"], "amount": "6000.00"}], date="2026-08-01")      # above budget
+    env.txn(acct, "WITHDRAWAL", [{"budget_id": sun, "amount": "15.00"}], date="2026-08-02")
+    env.txn(acct, "WITHDRAWAL", [{"budget_id": kids[0]["id"], "amount": "25.00"}], date="2026-08-02")
+    h = _rep(env, fy, "Q1")["highlights"]
+    assert (h["budgets_over"], h["budgets_within"], h["sub_budgets_over"]) == (1, 2, ["50-03 Trap Shoot"])
+    q = {"fiscal_year_id": fy, "period": "Q1"}
+    text = _flat(env.auditor.get("/api/reports/period", params=q).content)
+    assert "Expenses over budget" in text and "2 within budget, year to date. Sub-budgets over: 50-03 Trap Shoot" in text
+    for k, amount in zip(kids[1:], ("21.00", "22.00")):
+        env.txn(acct, "WITHDRAWAL", [{"budget_id": k["id"], "amount": amount}], date="2026-08-03")
+    r = env.auditor.get("/api/reports/period", params={**q, "format": "pptx"})
+    prs = Presentation(io.BytesIO(r.content))
+    shown = " ".join(sh.text_frame.text for s in prs.slides for sh in s.shapes if sh.has_text_frame)
+    assert "2 within budget, year to date. Sub-budgets over: 3" in shown
+    assert any("50-03 Trap Shoot, 50-04 Raffle, 50-05 Kiwanis" in s.notes_slide.notes_text_frame.text for s in prs.slides if s.has_notes_slide)

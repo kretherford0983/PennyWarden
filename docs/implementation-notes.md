@@ -373,11 +373,17 @@ who has no financial access, can relax these controls — accepted (decision 1);
 - **BR-BUD-MOVE-005** (changes #414, Kyle 2026-12-29) in the Budget Review *included in …* names the target by its code and
   name in the reported Fiscal Year (Other when its figures are there); the name it had only when it isn't in that year.
   History windows keep the name of that year.
+- **BR-BUD-MOVE-006** (Kyle 2026-12-29) Other's History window shows the same line as the Budget Review: per linked year of its
+  main budget that year's Other, or the main budget itself when it had no sub-budgets, and then also its entered years
+  (`budgets.lineage`, `budget_history.view` → `follows`; read-only there). The main budget's own History is unchanged.
+- **BR-BUD-MOVE-007** (Kyle 2026-12-29) the Budget proposal (screen data, PDF, presentation, and both when added to the Annual
+  report) follows BR-BUD-MOVE-004: last year's figures of a main budget without sub-budgets then are on this year's Other,
+  listed first; the main budget shows "—" and no change. `previous_as` names what a sub-budget was. Totals don't change.
 - ACs **AC-BUD-MOVE-001..006** in `tests/test_v270_move_budget.py`; E2E *#702*. Guide: *Manage budgets*, *Budget history*.
 - **#703:** `--surface-3` is now defined for both themes.
 
 **2.7.0 — Blank cash count sheet (#712, Kyle 2026-12-29; extends CR-038).** `GET /api/fundraisers/blank/count-sheet` prints the
-sheet with lines for the fundraiser's name and date (both pages and the statement); same options and permission as with a
+sheet with lines for the fundraiser's name and date (both pages; the statement says "the above listed fundraiser"); same options and permission as with a
 fundraiser, audited on the workspace with `blank`. AC-COUNT-BLANK-001 in `tests/test_v164_cancel_count_sheet.py`.
 
 **2.7.0 — Rejected budgets (#704, decided with Kyle 2026-12-29).** No migration. "Unused" = `budgets.rejected_unused`:
@@ -392,6 +398,10 @@ status REJECTED and no live allocation on it or its sub-budgets (a voided transa
 - **BR-BUD-REJ-004** *Delete budget…* is in the row menu of a rejected or inactive Draft budget (`budget.delete`, as before).
 - A changed Draft amount is recorded in the audit log only (Kyle).
 - ACs **AC-BUD-REJ-001..006** in `tests/test_v270_rejected_budgets.py`; E2E *#704*. Guide: *Manage budgets*.
+
+**2.7.0 — "Expenses over budget" in the period report (#720).** The highlight counted Income budgets above budget as over
+(CR-019). `period_report` highlights: `budgets_over` / `budgets_within` count expense main budgets, `sub_budgets_over` names the
+expense sub-budgets that are over. AC-RPT-OVER-001 in `tests/test_v230_period_report.py`.
 
 **2.7.0 — Budget cheat sheet (#711, from Kyle's sample 2026-12-29).** No migration.
 - **BR-RPT-CHEAT-001** `GET /api/reports/budget-cheat-sheet` (PDF, `financial.view`, audited) lists `budgets.selectable` of a
