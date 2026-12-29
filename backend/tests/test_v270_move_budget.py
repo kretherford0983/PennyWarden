@@ -172,7 +172,7 @@ def test_ac_bud_move_005_review_and_outputs(env, years):
     assert review(env, years["new"], format="pdf").headers["content-type"] == "application/pdf"
     assert review(env, years["new"], projected=True, include_next=True)[1]["code"] == "51-00"
     e = env.bm.get("/api/reports/budget-proposal", params={"fiscal_year_id": years["new"]["id"], "format": "json"}).json()["expense"]
-    assert e["not_in_year"] == [] and [k["previous_budget"] for k in e["rows"][0]["children"]][0] == "800.00"
+    assert e["not_in_year"] == [] and [k["previous_budget"] for k in e["rows"][0]["children"]] == ["4500.00", "800.00"]
 
 
 def test_new_sub_budget_marked_or_not(env, years):
@@ -288,3 +288,46 @@ def test_history_of_other_without_a_link_is_its_own(env, years):
     h = env.bm.get(f"/api/budgets/{other['id']}/history").json()
     v = env.bm.get(f"/api/budgets/{other['id']}/history/entered").json()
     assert [x["code"] for x in h] == ["51-00"] and v["entries"] == [] and v["follows"] is None and v["can_enter"] is True
+
+
+def _proposal(env, fy):
+    r = env.bm.get("/api/reports/budget-proposal", params={"fiscal_year_id": fy["id"], "format": "json"})
+    assert r.status_code == 200, r.text
+    return r.json()["expense"]
+
+
+def test_proposal_puts_last_year_on_other(env, years):
+    """Kyle, 2026-12-29: Fundraisers must not look like an increase because Trap Shoot moved in."""
+    before = _proposal(env, years["new"])["total"]
+    assert move(env, years["trap"], years["fr"]).status_code == 200
+    e = _proposal(env, years["new"])
+    row = e["rows"][0]
+    got = [(x["label"], x.get("previous_as"), x["previous_budget"], x["proposed"], x["change"]) for x in [row, *row["children"]]]
+    assert got == [("51 Fundraisers", None, "—", "5300.00", "—"),
+                   ("51-00 Other", "51 Fundraisers", "4500.00", "4500.00", "0.00"),
+                   ("51-03 Trap Shoot", "53 Trap Shoot", "800.00", "800.00", "0.00")]
+    assert e["total"] == before and e["not_in_year"] == []
+    q = {"fiscal_year_id": years["new"]["id"]}
+    import io
+
+    from pptx import Presentation
+    from pypdf import PdfReader
+    pdf = env.bm.get("/api/reports/budget-proposal", params=q)
+    text = " ".join(" ".join(p.extract_text() for p in PdfReader(io.BytesIO(pdf.content)).pages).split())
+    deck = Presentation(io.BytesIO(env.bm.get("/api/reports/budget-proposal", params={**q, "format": "pptx"}).content))
+    cells = " ".join(c.text for s in deck.slides for sh in s.shapes if getattr(sh, "has_table", False) and sh.has_table
+                     for r in sh.table.rows for c in r.cells)
+    for out in (text, " ".join(cells.split())):
+        assert "51-00 Other (as 51 Fundraisers) $4,500.00" in out and "51-03 Trap Shoot (as 53 Trap Shoot) $800.00" in out
+    # when Other has nothing this year, last year's amounts still show on it
+    assert env.bm.patch(f"/api/budgets/{years['fr']['id']}", {"amount": "800.00"}).status_code == 200
+    kids = _proposal(env, years["new"])["rows"][0]["children"]
+    assert [(k["label"], k["previous_budget"], k["proposed"]) for k in kids][0] == ("51-00 Other", "4500.00", "0.00")
+
+
+def test_proposal_the_year_after_is_back_to_normal(env, years):
+    assert move(env, years["trap"], years["fr"]).status_code == 200
+    later = env.fy("2028", "2027-07-01", "2028-06-30", copy_from_fiscal_year_id=years["new"]["id"], copy_budget_ids=[years["fr"]["id"]])
+    row = _proposal(env, later)["rows"][0]
+    assert row["previous_budget"] == "5300.00" and [k["label"] for k in row["children"]] == ["51-03 Trap Shoot", "51-00 Other"]
+    assert all(k["previous_as"] is None for k in row["children"])

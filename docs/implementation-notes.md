@@ -376,6 +376,9 @@ who has no financial access, can relax these controls — accepted (decision 1);
 - **BR-BUD-MOVE-006** (Kyle 2026-12-29) Other's History window shows the same line as the Budget Review: per linked year of its
   main budget that year's Other, or the main budget itself when it had no sub-budgets, and then also its entered years
   (`budgets.lineage`, `budget_history.view` → `follows`; read-only there). The main budget's own History is unchanged.
+- **BR-BUD-MOVE-007** (Kyle 2026-12-29) the Budget proposal (screen data, PDF, presentation, and both when added to the Annual
+  report) follows BR-BUD-MOVE-004: last year's figures of a main budget without sub-budgets then are on this year's Other,
+  listed first; the main budget shows "—" and no change. `previous_as` names what a sub-budget was. Totals don't change.
 - ACs **AC-BUD-MOVE-001..006** in `tests/test_v270_move_budget.py`; E2E *#702*. Guide: *Manage budgets*, *Budget history*.
 - **#703:** `--surface-3` is now defined for both themes.
 
