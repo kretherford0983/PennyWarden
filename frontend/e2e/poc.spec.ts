@@ -5636,3 +5636,35 @@ test("2.7.0 (#704): rejected budgets are hidden once the year is approved, and s
   await page.getByLabel("Show rejected expense budgets (1)").click();
   await expect(page.getByRole("row", { name: /52 Raffle/ })).toContainText("requested $700.00");
 });
+
+test("2.7.0 (#702): a budget moves under another one and its earlier year follows it in the Budget Review", async ({ page }) => {
+  await login(page, "bm1");
+  const post = await apiAs(page);
+  const year = async (identifier: string, start_date: string, end_date: string, more = {}) =>
+    (await (await post("/api/fiscal-years", { identifier, start_date, end_date, confirmations: ["FY_GAP"], ...more })).json());
+  const old = await year("2048", "2047-07-01", "2048-06-30");
+  const mk = async (code: string, name: string, amount: string) => (await (await post("/api/budgets", { fiscal_year_id: old.id, code, name, budget_type: "EXPENSE", amount })).json()).id;
+  const ids = [await mk("71", "Summer Events", "4500.00"), await mk("73", "Skeet Night", "800.00")];
+  const fy = await year("2049", "2048-07-01", "2049-06-30", { copy_from_fiscal_year_id: old.id, copy_budget_ids: ids });
+  await page.goto(`/budgets?fiscal_year_id=${fy.id}`);
+  await rowAction(page, /73 Skeet Night/, "Move to another budget…");
+  const d = page.getByRole("dialog", { name: /Move 73 Skeet Night/ });
+  await d.getByLabel("Move under").selectOption({ label: "71 Summer Events" });
+  await d.getByLabel("Sub-budget code (e.g. 01)").fill("03");
+  await expect(d.getByTestId("move-preview")).toContainText("$5,300.00");
+  await d.getByRole("button", { name: "Move budget" }).click();
+  await expect(page.getByRole("row", { name: /71-03 Skeet Night/ })).toContainText("$800.00");
+  await expect(page.getByRole("row", { name: /71-00 Other/ })).toContainText("$4,500.00");
+  await page.goto("/reports/budget-review");
+  await page.getByLabel("Budget Review Fiscal Year").selectOption(String(fy.id));
+  await page.getByRole("button", { name: "Run report" }).click();
+  const table = page.locator(".budget-review").getByRole("table", { name: "Budget Review" });
+  await expect(table).toContainText("as 73 Skeet Night");
+  await expect(table).toContainText("as 71 Summer Events");
+  const heads = (await table.locator("tr.budget-head").allInnerTexts()).filter((h) => /Summer Events|Skeet Night|^\s*71-/.test(h));
+  expect(heads.map((h) => h.trim().split(" ")[0])).toEqual(["71", "71-00", "71-03"]);   // Other first, beside the parent
+  // #703: readable in dark mode
+  await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
+  await expect(table.locator("tr.parent-row th").first()).toHaveCSS("background-color", "rgb(47, 58, 70)");
+  await page.screenshot({ path: "e2e-screenshots/dark-budget-review-moved.png", fullPage: true });
+});

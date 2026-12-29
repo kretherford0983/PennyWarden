@@ -82,16 +82,18 @@ def test_history_ytd_and_difference(env, base, hist):
     r = rep(env, base)
     assert [y["display_name"] for y in r["years"]] == ["FY2026"] and r["available_years"] == 1
     ops = row(r, base["exp"]["id"])
-    # renumbered 0900 -> 1000 is one line; FY2026 actual 450 of 900 budgeted
-    h = ops["history"][0]
-    assert h["code"] == "0900" and h["renumbered"] and h["budgeted"] == "900.00" and h["actual"] == "450.00"
+    assert ops["history"] == [None]
+    # renumbered 0900 -> 1000 is one line; FY2026 actual 450 of 900 budgeted. 2.7.0 (#702): Operations had no sub-budgets
+    # in FY2026, so its figures are on today's Other
+    h = row(r, hist["other"])["history"][0]
+    assert h["code"] == "0900" and h["entered_as"] == "0900 Operations" and h["budgeted"] == "900.00" and h["actual"] == "450.00"
     assert h["difference"] == "-450.00" and h["difference_pct"] == "-50.0" and h["direction"] == "under"
     # YTD to the report date only (the October withdrawal is later); parent = Travel + Other
     assert ops["current"] == {"budgeted": "100000.00", "actual": "360.00", "difference": "-99640.00",
                               "difference_pct": "-99.6", "direction": "under"}
     trav = row(r, hist["trav"]["id"])
     assert trav["level"] == "sub" and trav["current"]["actual"] == "300.00"
-    assert trav["history"] == [None] and trav["history_note"] == "history on parent"
+    assert trav["history"] == [None] and trav["history_note"] == "history on Other"
     # Other follows its parent's line: FY2026 Operations had no sub-budgets, so its Other carried the whole amount
     other = row(r, hist["other"])
     assert other["history_note"] is None and other["history"][0]["budgeted"] == "900.00"
@@ -197,7 +199,7 @@ def test_a_year_it_was_rejected_is_left_out(env, base, hist):
     _link(env, hist["ops26"], old["id"])
     assert env.bm.post(f"/api/budgets/{old['id']}/reject", {"reason": "Not needed"}).status_code == 200
     r = rep(env, base, years=9)
-    h = row(r, base["exp"]["id"])["history"]
+    h = row(r, hist["other"])["history"]
     assert h[0] is None and h[1]["status"] != "REJECTED"
 
 
@@ -210,14 +212,15 @@ def test_pdf_csv_and_audit(env, base, hist):
     assert w > h                                                     # landscape
     text = " ".join(" ".join(p.extract_text().split()) for p in reader.pages)   # cells wrap
     # 2.1.0 (#283): named Budget Review, laid out as Budgeted / Actual / Difference rows per budget
-    for needle in ("Budget Review", "FY2026", "0900", "history on parent", "Budgeted", "$900.00", "$450.00 under (50.0%)",
+    for needle in ("Budget Review", "FY2026", "0900", "history on Other", "Budgeted", "$900.00", "$450.00 under (50.0%)",
                    "YTD 9/30/2026", "projected", "sum of sub-budgets", "1100", "Avg", "Page 1 of"):
         assert needle in text, needle
     c = rep(env, base, format="csv", projected=True)
     rows = list(csv.reader(io.StringIO(c.text)))
     assert rows[0][:5] == ["Section", "Level", "Code", "Budget", "Status"]
     ops = next(x for x in rows if x[2] == "1000")
-    assert "450.00" in ops and "360.00" in ops
+    other = next(x for x in rows if x[2] == "1000-00")
+    assert "450.00" in other and "360.00" in ops
     ev = env.auditor.get("/api/audit-events?action=REPORT_GENERATED").json()["items"]
     kinds = [e["after"].get("format") for e in ev if (e.get("after") or {}).get("report") == "BUDGET_REVIEW"]
     assert sorted(kinds) == ["csv", "pdf"]

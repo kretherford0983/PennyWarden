@@ -27,6 +27,13 @@ reminder's budget link following into the next Fiscal Year.
   reminders with the new repeat patterns.
 
 ### Budgets
+- **Move a budget under another one** (#702). In a Draft year, **Move to another budget…** makes a budget a sub-budget of
+  another. Its amount, transactions, events, reminders and earlier years go with it, and the main budget's amount goes up to
+  match. A sub-budget made by hand can be linked to its earlier separate budget with **Continues**.
+- **The Budget Review keeps a moved budget's history** (#702): its earlier years show on the sub-budget (*as 53 Trap
+  Shoot*). For years when the main budget had no sub-budgets, its amounts show on **Other** (*as 51 Fundraisers*), which is
+  then listed first, and the main budget shows "—".
+- The Budget Review's main budget rows are readable in dark mode (#703).
 - **Rejected budgets no longer clutter the year** (#704). Once a Fiscal Year is approved, its rejected budgets are hidden on
   the Budgets and Fiscal Year pages; **Show rejected** brings them back with the requested amount and the reason. One with
   transactions always shows. They aren't copied into a new year.

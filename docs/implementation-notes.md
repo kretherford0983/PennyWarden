@@ -355,6 +355,24 @@ who has no financial access, can relax these controls — accepted (decision 1);
   confirmation dialog in E2E *#673*. Guide: new page *System/About → Required documentation*; approving, closing, the
   Fiscal Year page, changing a transaction, the first start and who does what updated.
 
+**2.7.0 — Move a budget under another budget (#702, decided with Kyle 2026-12-29).** No migration.
+- **BR-BUD-MOVE-001** `POST /api/budgets/{id}/move` {parent_budget_id, code}, `budget.manage`: both budgets Draft in the same
+  Draft Fiscal Year (409 `BUDGET_NOT_DRAFT`, also when unlocked), same type and same Invoiced Income mark, no sub-budgets of
+  its own, a free code other than 00.
+- **BR-BUD-MOVE-002** the budget row itself is re-parented (`budgets.move`), so links by its id hold. What pointed at its own
+  Other is re-pointed to it: allocations, events, included-in marks, reminders, invoice products, categories, tax rates,
+  invoice lines and tax budgets (sent revisions keep their snapshot). That Other becomes DELETED. The parent's amount goes up
+  by the moved amount. Audited `BUDGET_MOVED`. Following a budget through its Other (`invoice_catalog.budget_for_year`,
+  `reminders._budget_in`) arrives at the moved budget.
+- **BR-BUD-MOVE-003** (changes #89) a sub-budget may continue a budget that had no sub-budgets; never the other way round. A
+  link already set stays valid.
+- **BR-BUD-MOVE-004** Budget Review only: in a year the parent's line had no sub-budgets its figures are on today's Other
+  (`entered_as`), the parent's cell is empty (not in its Avg) and Other is listed first; years before PennyWarden follow the
+  line's first Fiscal Year in PennyWarden. Other is added even at $0.00 when it carries such years. "history on parent" reads
+  "history on Other" there. A figure entered on a parent that already had sub-budgets stays on the parent (#284).
+- ACs **AC-BUD-MOVE-001..006** in `tests/test_v270_move_budget.py`; E2E *#702*. Guide: *Manage budgets*, *Budget history*.
+- **#703:** `--surface-3` is now defined for both themes.
+
 **2.7.0 — Rejected budgets (#704, decided with Kyle 2026-12-29).** No migration. "Unused" = `budgets.rejected_unused`:
 status REJECTED and no live allocation on it or its sub-budgets (a voided transaction counts as one).
 - **BR-BUD-REJ-001** (amends BR-025) the budget tree marks unused rejected budgets `hidden_rejected` when the Fiscal Year isn't

@@ -4,6 +4,15 @@ you). **History** next to its name lists every linked year: code, name, amount a
 Repeating reminders linked to a budget use the same link (2.7.0): each new occurrence moves to the budget that
 continues it in the occurrence's year. See **Notifications → Reminders**.
 
+**A budget that became a sub-budget** keeps its earlier years. **Move to another budget…** links them for you
+([Managing budgets](manage-budgets.md)); on a sub-budget you made by hand, choose the earlier budget in **Continues**.
+In the Budget Review:
+- its earlier years show on the sub-budget, marked with what it was then, e.g. *as 53 Trap Shoot*;
+- in a year when the main budget had no sub-budgets, its amounts show on **Other**, e.g. *as 51 Fundraisers*, and the main
+  budget shows "—", because that money is what Other holds today. The averages follow the same rows;
+- **Other** is listed first, beside the main budget, while any year shown is like that, and last again after that;
+- *history on Other* means a sub-budget had no line of its own that year; any money for it is in Other's amount.
+
 **Years before PennyWarden**
 1. Open a budget's **History → Add an earlier year**.
 2. Enter what was budgeted and actually spent or received. Tick **Estimated** with a note if it is an estimate, or

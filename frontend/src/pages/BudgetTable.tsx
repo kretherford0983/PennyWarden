@@ -6,6 +6,7 @@ import { Link } from "../router";
 export interface BudgetActions {
   onEdit?: (row: any) => void;
   onAddChild?: (row: any) => void;
+  onMove?: (row: any) => void;                          // 2.7.0 (#702): in a Draft year
   onReject?: (row: any) => void;
   onDelete?: (row: any) => void;                        // 2.7.0 (#704): Budget Admins, in a Draft year
   onInactivate?: (row: any) => void;
@@ -97,6 +98,7 @@ function Row({ r, level, editable, actions, parent, showOutside, registerLinks, 
           {canEdit && actions?.onEdit ? <button className="small" aria-label={`Edit ${r.display_code}`} title="Edit" onClick={() => actions.onEdit!(r)}>✎ Edit</button> : null}
           <RowMenu name={`${r.display_code} ${r.name}`} actions={[
             canEdit && level === 0 && actions?.onAddChild && { label: "+ Sub-budget", onClick: () => actions.onAddChild!(r) },
+            level === 0 && canEdit && r.status === "DRAFT" && !r.children.some((c: any) => !c.is_other) && actions?.onMove && { label: "Move to another budget…", onClick: () => actions.onMove!(r) },
             level === 0 && !r.system_managed && r.status === "APPROVED" && r.locked && actions?.onUnlock && { label: "Unlock", onClick: () => actions.onUnlock!(r) },
             level === 0 && !r.system_managed && r.status === "APPROVED" && !r.locked && actions?.onLock && { label: "Lock", onClick: () => actions.onLock!(r) },
             level === 0 && canEdit && r.budget_type === "INCOME" && actions?.onInvoicedIncome && { label: r.invoiced_income ? "Clear Invoiced Income" : "Mark as Invoiced Income", onClick: () => actions.onInvoicedIncome!(r, !r.invoiced_income) },

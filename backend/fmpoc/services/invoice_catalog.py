@@ -129,7 +129,7 @@ def budget_for_year(db: Session, budget_id: int | None, fy: FiscalYear | None) -
         cur = bsvc._continued_by(db, cur.id)
     if cur is None or cur.fiscal_year_id != fy.id:
         return None
-    if via_parent:
+    if via_parent and cur.parent_budget_id is None:      # 2.7.0 (#702): else it was moved and is a sub-budget itself
         explicit, other = bsvc.children_of(db, cur)
         cur = other if not explicit else None
     if cur is None or not cur.invoiced_income or cur.status in ("REJECTED", "INACTIVE", "DELETED"):

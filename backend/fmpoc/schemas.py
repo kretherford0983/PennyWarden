@@ -254,6 +254,12 @@ class BudgetUpdateIn(In):
     continues_former_budget_id: int | None = None  # 2.2.0 (#381): a budget from before PennyWarden instead
 
 
+class BudgetMoveIn(In):
+    """2.7.0 (#702): the budget it becomes a sub-budget of, and its sub-budget code there."""
+    parent_budget_id: int
+    code: BudgetCode
+
+
 class ReasonIn(In):
     reason: Str(500)
 

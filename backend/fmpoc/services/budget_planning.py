@@ -554,8 +554,11 @@ def budget_review(db: Session, ctx, fy: FiscalYear, *, years: int = 3, projected
                 cells.append(None)
                 continue
             xc = _code(db, x)
+            # 2.7.0 (#702): a sub-budget that stood on its own that year: "as 53 Trap Shoot"
+            alone = b.parent_budget_id is not None and x.parent_budget_id is None
             cells.append({"source": "RECORDED", "fiscal_year_id": y.id, "budget_id": x.id, "code": xc, "name": x.name,
-                          "status": x.status, "renumbered": xc != code,
+                          "status": x.status, "renumbered": xc != code and not alone,
+                          "entered_as": f"{xc} {x.name}" if alone else None,
                           **compare(x.amount_cents, _actual_all(db, x, cache))})
         if note and any(c is not None for c in cells):
             note = None
@@ -574,6 +577,17 @@ def budget_review(db: Session, ctx, fy: FiscalYear, *, years: int = 3, projected
             out.append("history on parent" if note and c is None and own else None)
         return out
 
+    def simple(x: Budget) -> bool:
+        return not any(not k.is_other and not bsvc.rejected_unused(db, k) for k in _kids(db, x.id))
+
+    def without_subs(p: Budget) -> list[bool]:
+        """2.7.0 (#702, BR-BUD-MOVE-004): per year shown, whether p's line had no sub-budgets. Years before PennyWarden
+        follow the line's first Fiscal Year in PennyWarden (nothing else says how the old spreadsheet was laid out)."""
+        line, _n = _line(db, p)
+        oldest = min(line.values(), key=lambda x: db.get(FiscalYear, x.fiscal_year_id).start_date, default=None)
+        return [(oldest is not None and simple(oldest)) if kind == "entered" else
+                (y.id in line and simple(line[y.id])) for kind, y in shown]
+
     def nxt(b: Budget) -> dict | None:
         if not include_next:
             return None
@@ -585,7 +599,7 @@ def budget_review(db: Session, ctx, fy: FiscalYear, *, years: int = 3, projected
                 "change": fmt(change), "change_pct": pct(change, b.amount_cents), "direction": direction(change)}
 
     def leaf_projection(b: Budget, y: int) -> tuple[dict, int]:
-        choice = ch[b.id]["project"]
+        choice = ch.get(b.id, {}).get("project", True)     # a $0.00 Other added for its history has no choice
         if not choice:
             return {"state": "NOT_PROJECTED", "choice": False, "projected": fmt(y)}, y
         v = project(y, bas)
@@ -616,6 +630,7 @@ def budget_review(db: Session, ctx, fy: FiscalYear, *, years: int = 3, projected
         out = []
         for r in rows:
             p, kids = r["budget"], r["children"]
+            listed = {k.id for k in kids}
             if parent_budget_id is not None and p.id != parent_budget_id:
                 continue
             fam = [p.id] + [k.id for k in _kids(db, p.id)]
@@ -623,19 +638,42 @@ def budget_review(db: Session, ctx, fy: FiscalYear, *, years: int = 3, projected
             code = p.parent_code
             child_rows, roll, too_early = [], 0, False
             ph, pnote = history(p, code)
+            # 2.7.0 (#702): in a year without sub-budgets the parent's amount is what today's Other holds, so it is shown
+            # there ("as 51 Fundraisers") and the parent shows "—"; Other then comes first, beside the parent.
+            on_other: dict[int, dict] = {}
+            if any(not k.is_other for k in kids):
+                full = list(ph)
+                for i, flat in enumerate(without_subs(p)):
+                    c = ph[i]
+                    if not flat or c is None:
+                        continue
+                    ph[i] = None
+                    if not c.get("from_sub_budgets"):
+                        on_other[i] = {**c, "renumbered": False, "mismatch": None,
+                                       "entered_as": c.get("entered_as") or f"{c['code']} {c['name']}"}
+                if on_other:
+                    o = next((k for k in kids if k.is_other), None) or _other_of(db, p)     # also when it is $0.00 (BR-019)
+                    kids = [o, *(k for k in kids if not k.is_other)]
             for k in kids:
                 kcode = budget_display_code(k, p)
                 k_ytd = ytd.get(k.id, 0)
                 h, note = history(k, kcode)
-                pnotes = parent_notes(h, note, ph)
+                if on_other:
+                    pnotes = ["history on Other" if note and c is None and i in on_other else n
+                              for i, (c, n) in enumerate(zip(h, parent_notes(h, note, full)))]
+                    pnotes = [None if n == "history on parent" and ph[i] is None else n for i, n in enumerate(pnotes)]
+                    if k.is_other:
+                        h = [on_other.get(i, c) for i, c in enumerate(h)]
+                else:
+                    pnotes = parent_notes(h, note, ph)
                 notes = [m or n for m, n in zip(marks_of(k, h), pnotes)]    # 2.3.0 (#414): a mark comes first
                 row = {"id": k.id, "level": "sub", "parent_id": p.id, "code": kcode, "name": k.name,
                        "budget_type": k.budget_type, "status": k.status, "state": bsvc.state(k), "is_other": k.is_other,
                        "history": h, "history_notes": notes,
-                       "history_note": "history on parent" if any(n == "history on parent" for n in notes) else None,
+                       "history_note": next((n for n in notes if n in ("history on parent", "history on Other")), None),
                        "average": average(h),
                        "current": compare(k.amount_cents, k_ytd),
-                       "projection": None, "next": nxt(k), "choosable": True}
+                       "projection": None, "next": nxt(k), "choosable": k.id in listed}
                 if projected:
                     pr, v = leaf_projection(k, k_ytd)
                     too_early |= pr["state"] == "TOO_EARLY"
@@ -717,7 +755,8 @@ def budget_review_csv(rep: dict) -> str:
             for i, c in enumerate(r["history"]):
                 line += (["", "—", "—", "", "", (r.get("history_notes") or [None] * len(r["history"]))[i] or ""] if c is None else
                          [c["code"], c["budgeted"], c["actual"], c["difference"], c["difference_pct"] or "n/a",
-                          _entered_text(c) if c.get("source") == "ENTERED" else STATUS_TEXT.get(c["status"], c["status"])])
+                          _entered_text(c) if c.get("source") == "ENTERED" else STATUS_TEXT.get(c["status"], c["status"])
+                          + (f"; as {c['entered_as']}" if c.get("entered_as") else "")])
             av = r.get("average")
             line += (["", "", "", 0] if av is None else [av["budgeted"], av["actual"], av["difference"], av["years"]])
             cu = r["current"]
@@ -828,6 +867,8 @@ def _review_columns(rep: dict) -> list[tuple[str, callable]]:
                              + ("; sub-budgets differ" if c.get("mismatch") else "") + "</i>")
                 if c.get("entered_as"):               # 2.2.0 (#381): called differently that year
                     extra.append(escape(c["entered_as"]))
+            elif c.get("entered_as"):                 # 2.7.0 (#702)
+                extra.append(escape("as " + c["entered_as"]))
             if c.get("renumbered"):
                 extra.append(escape(c["code"]))
             if c.get("status") and c["status"] != "APPROVED":
@@ -929,7 +970,8 @@ def _review_flowables(db: Session, ctx, rep: dict, doc) -> list:
              "the prior years shown in which the budget existed (the current year is not included). Actuals are ACTIVE "
              "transactions only, as on the Budgets page; a budget's actual includes its sub-budgets.",
              "History follows the budget continuation links, so a renumbered budget stays on one line (its earlier code "
-             "is printed under that year's amount). — means no linked budget that year."]
+             "is printed under that year's amount). In a year a budget had no sub-budgets, its amount is on today's Other. "
+             "— means no linked budget that year."]
     if any(y.get("entered") for y in rep["years"]):
         notes.append("Years marked “entered” are before the first Fiscal Year in PennyWarden: their figures were entered "
                      "by a Budget Manager from earlier records (a parent without its own figures shows the sum of its "
