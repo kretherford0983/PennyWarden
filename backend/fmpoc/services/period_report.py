@@ -360,7 +360,9 @@ def build(db: Session, ctx, fy: FiscalYear, period: str, today: dt.date, comment
     flow = _cash_flow(db, ctx.workspace_id, fy, p, prior_fy, prior)
     budgets = _budgets(db, fy, p, prior_fy, prior)
     fr = _fundraisers(db, ctx, fy, p, budgets["income"]["total"]["ytd"])
-    shown = budgets["income"]["rows"] + budgets["expense"]["rows"]
+    # #720 (CR-019): only expense budgets can be over budget; income above budget is good news. Main budgets are counted,
+    # and sub-budgets that are over are named, as a main budget within budget can hide them.
+    spend = budgets["expense"]["rows"]
     total_end = sum(a["end"] or 0 for a in accounts)
     total_start = sum(a["start"] or 0 for a in accounts)
     label = "Annual" if p["annual"] else p["period"]
@@ -373,8 +375,9 @@ def build(db: Session, ctx, fy: FiscalYear, period: str, today: dt.date, comment
         "prior_end": prior["end"].isoformat() if prior else None,
         "commentary": commentary,
         "highlights": {"total_cash": total_end, "net_cash_change": total_end - total_start,
-                       "budgets_over": sum(1 for x in shown if x["remaining"] < 0),
-                       "budgets_within": sum(1 for x in shown if x["remaining"] >= 0),
+                       "budgets_over": sum(1 for x in spend if x["over"]),
+                       "budgets_within": sum(1 for x in spend if not x["over"] and x["raw_status"] not in ("REJECTED", "INACTIVE")),
+                       "sub_budgets_over": [c["label"] for x in spend for c in x["children"] if c["over"]],
                        "fundraiser_net": fr["total_net"] if p["annual"] else fr["period_net"],
                        "fundraisers_on": fr["enabled"]},
         "accounts": accounts, "quarter_names": [n for n, s, _e in quarters(fy) if s <= p["cutoff"]],
