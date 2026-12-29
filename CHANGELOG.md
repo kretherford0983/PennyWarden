@@ -13,10 +13,15 @@ reminder's budget link following into the next Fiscal Year.
   (address, phone, email, EIN and an optional logo) → Required documentation → Optional modules → Backups (the
   reminder) → Review. **Nothing is saved until Initialize**, which saves everything together; a choice that can't be
   saved saves nothing and goes back to its step. **Back** and **Change** fix anything; each step has **Help with this
-  step**, which opens its user guide page.
+  step**, which opens its user guide page. A **Light / Dark** button (Light by default) sets the theme while setting up,
+  and the new Administrator keeps it.
 - The user guide's *The first start* is rewritten step by step, with a picture of each step.
 
 ### Website
+- **The README and website pictures are retaken** (#688): `scripts/readme_screenshots.mjs` is brought up to date with
+  the demo's sign-ins and pages, now also takes the Invoices and *What's new* pictures, and reports any picture it
+  can't take. Retaking the pictures is now a step before each feature release (`docs/branching.md`). The private test
+  data set's reminders use the 2.7 repeat patterns and role assignment.
 - **pennywarden.org** has a *What's new* section: the 2.7 reminders, Required documentation and the step-by-step setup,
   with new pictures from the made-up demo organization, plus what 2.5 and 2.6 added. The demo organization gains a few
   reminders with the new repeat patterns.
@@ -76,11 +81,12 @@ reminder's budget link following into the next Fiscal Year.
 ### Dependencies
 - **Web page:** React 18.3.1 → 19.3.1, React DOM 18.3.1 → 19.3.1 (#598). `THIRD-PARTY-NOTICES.txt` is
   regenerated.
-- **Server:** FastAPI 0.165.1 → 0.168.3, Starlette 1.10.0 → 1.11.2, Uvicorn 0.55.0 → 0.58.0, python-multipart
-  0.0.34 → 0.0.37, pypdf 7.3.1 → 7.4.2, XlsxWriter 3.3.5 → 3.3.7, google-re2 1.1.20251105 → 1.1.20261208, PyOTP
-  2.12.4 → 2.12.5.
+- **Server:** FastAPI 0.165.1 → 0.168.5, Starlette 1.10.0 → 1.11.2, Uvicorn 0.55.0 → 0.58.0, python-multipart
+  0.0.34 → 0.0.37, pypdf 7.3.1 → 7.4.2, pypdfium2 5.15.2 → 5.16.0, ReportLab 5.1.3 → 5.2.0, XlsxWriter 3.3.5 → 3.3.7,
+  google-re2 1.1.20251105 → 1.1.20261208, PyOTP 2.12.4 → 2.12.5.
 - **Build tools** (not shipped): TypeScript 5.9.3 → 7.1.2, @types/react 18.3.12 → 19.3.4, @types/react-dom 18.3.1 →
-  19.3.0, Vite 8.4.1 → 8.4.4, Playwright 1.65.2 → 1.66.1, pytest-xdist 3.8.0 → 3.9.0.
+  19.3.0, Vite 8.4.1 → 8.4.6, @vitejs/plugin-react 6.3.1 → 6.4.0, Playwright 1.65.2 → 1.66.1, pytest-xdist 3.8.0 →
+  3.9.0.
 
 ## 2.6.2 — 2026-12-28
 A security hotfix: es-toolkit 1.54.0.

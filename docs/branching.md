@@ -93,6 +93,15 @@ A version's CHANGELOG heading says `## <version> — unreleased` all the way to 
   `--date 2026-10-23`. Pull requests into test and main fail until this is done.
 - README no longer names the current version: it links to the latest release, so it can't go stale.
 
+### Pictures before a feature release (2.7.0, #688)
+Before a feature release is promoted to `main`, retake the pictures from the made-up demo organization so the README,
+the website and the user guide show the release as it is. On a NEW, empty installation (never one with real data):
+1. `node scripts/docs_setup_screenshots.mjs URL` — the setup steps (saves nothing);
+2. `python scripts/demo_data.py URL` and `python scripts/docs_data.py URL`;
+3. `node scripts/readme_screenshots.mjs URL` (README and website) and `node scripts/docs_screenshots.mjs URL` (user guide).
+
+Each script reports a picture it couldn't take and exits with an error. Look at the changed pictures before committing.
+
 ### Writing the Security and Dependencies sections (2.7.0)
 - **Security:** every vulnerability a release remediates names its identifier: the **CVE** (e.g. `CVE-2026-126360`),
   or the GitHub advisory (`GHSA-…`) when no CVE was assigned, with the affected package and the version that fixes
