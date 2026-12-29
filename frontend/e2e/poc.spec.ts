@@ -353,6 +353,15 @@ test("AC-FY-VIS-001..007 + AC-BUD: Budget Manager creates Draft FY, budget, inst
   await c.getByRole("button", { name: "Create" }).click();
   await expect(page.getByRole("row", { name: /1000-01 Travel/ })).toBeVisible();
   await expect(page.getByRole("row", { name: /1000-00 Other/ })).toContainText("$75,000.00");
+  // #700: a Draft budget's ID can be changed; its sub-budgets follow
+  for (const [from, to] of [["1000", "1100"], ["1100", "1000"]]) {
+    await page.getByRole("button", { name: `Edit ${from}`, exact: true }).click();
+    const e = page.getByRole("dialog", { name: `Edit ${from} Operations` });
+    await e.getByLabel("Budget ID").fill(to);
+    await e.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("row", { name: new RegExp(`${to}-01 Travel`) })).toBeVisible();
+    await expect(page.getByRole("row", { name: new RegExp(`${to}-00 Other`) })).toBeVisible();
+  }
   // institution + account
   await page.getByRole("link", { name: "Bank Accounts" }).click();
   await page.getByRole("button", { name: "New bank account" }).click();
@@ -543,6 +552,17 @@ test("AC-FY-004 / AC-REG-015: UI confirmation flows (gap warning, void)", async 
   await conf.getByLabel(/explicitly confirm/).check();
   await conf.getByRole("button", { name: "Confirm and continue" }).click();
   await expect(page.getByRole("heading", { name: /FY2029/ })).toBeVisible();
+  // #698: a Draft year's identifier can be corrected, and a typed FY is dropped
+  await page.getByRole("button", { name: "Edit…" }).click();
+  const edit = page.getByRole("dialog", { name: "Edit FY2029" });
+  await edit.getByLabel("Identifier").fill("FY2029X");
+  await expect(edit).toContainText("Displayed as FY2029X");
+  await edit.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("heading", { name: /^FY2029X/ })).toBeVisible();
+  await page.getByRole("button", { name: "Edit…" }).click();
+  await page.getByRole("dialog", { name: "Edit FY2029X" }).getByLabel("Identifier").fill("2029");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("heading", { name: /^FY2029 / })).toBeVisible();
   await logout(page);
   await login(page, "ru1", "Brand-New-Pass-99");
   await page.getByRole("link", { name: "Register" }).click();
@@ -5593,4 +5613,58 @@ test("2.7.0 (#642): repeat patterns - the fourth Friday of every month, weekdays
     await expect(page.getByTestId("reminder").filter({ hasText: t })).toHaveCount(0);
   }
   await logout(page);
+});
+
+test("2.7.0 (#704): rejected budgets are hidden once the year is approved, and shown on request", async ({ page }) => {
+  await login(page, "bm1");
+  const post = await apiAs(page);
+  const fy = await (await post("/api/fiscal-years", { identifier: "2046", start_date: "2045-07-01", end_date: "2046-06-30", confirmations: ["FY_GAP"] })).json();
+  const mk = async (code: string, name: string) => (await (await post("/api/budgets", { fiscal_year_id: fy.id, code, name, budget_type: "EXPENSE", amount: "700.00" })).json()).id;
+  await mk("51", "Fundraisers");
+  await mk("52", "Raffle");
+  await page.goto(`/budgets?fiscal_year_id=${fy.id}`);
+  await rowAction(page, /52 Raffle/, "Reject");
+  const d = page.getByRole("dialog", { name: /Reject/ });
+  await d.getByLabel("Reason (required)").fill("Voted down");
+  await d.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByRole("row", { name: /52 Raffle/ })).toContainText("Rejected: Voted down");   // Draft: still listed
+  expect((await post(`/api/fiscal-years/${fy.id}/approval-no-attachment`, { no_attachment: true, reason: "Test" })).status()).toBe(200);
+  expect((await post(`/api/fiscal-years/${fy.id}/approve`, { confirm_irreversible: true })).status()).toBe(200);
+  await page.reload();
+  await expect(page.getByRole("row", { name: /51 Fundraisers/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /52 Raffle/ })).toHaveCount(0);
+  await page.getByLabel("Show rejected expense budgets (1)").click();
+  await expect(page.getByRole("row", { name: /52 Raffle/ })).toContainText("requested $700.00");
+});
+
+test("2.7.0 (#702): a budget moves under another one and its earlier year follows it in the Budget Review", async ({ page }) => {
+  await login(page, "bm1");
+  const post = await apiAs(page);
+  const year = async (identifier: string, start_date: string, end_date: string, more = {}) =>
+    (await (await post("/api/fiscal-years", { identifier, start_date, end_date, confirmations: ["FY_GAP"], ...more })).json());
+  const old = await year("2048", "2047-07-01", "2048-06-30");
+  const mk = async (code: string, name: string, amount: string) => (await (await post("/api/budgets", { fiscal_year_id: old.id, code, name, budget_type: "EXPENSE", amount })).json()).id;
+  const ids = [await mk("71", "Summer Events", "4500.00"), await mk("73", "Skeet Night", "800.00")];
+  const fy = await year("2049", "2048-07-01", "2049-06-30", { copy_from_fiscal_year_id: old.id, copy_budget_ids: ids });
+  await page.goto(`/budgets?fiscal_year_id=${fy.id}`);
+  await rowAction(page, /73 Skeet Night/, "Move to another budget…");
+  const d = page.getByRole("dialog", { name: /Move 73 Skeet Night/ });
+  await d.getByLabel("Move under").selectOption({ label: "71 Summer Events" });
+  await d.getByLabel("Sub-budget code (e.g. 01)").fill("03");
+  await expect(d.getByTestId("move-preview")).toContainText("$5,300.00");
+  await d.getByRole("button", { name: "Move budget" }).click();
+  await expect(page.getByRole("row", { name: /71-03 Skeet Night/ })).toContainText("$800.00");
+  await expect(page.getByRole("row", { name: /71-00 Other/ })).toContainText("$4,500.00");
+  await page.goto("/reports/budget-review");
+  await page.getByLabel("Budget Review Fiscal Year").selectOption(String(fy.id));
+  await page.getByRole("button", { name: "Run report" }).click();
+  const table = page.locator(".budget-review").getByRole("table", { name: "Budget Review" });
+  await expect(table).toContainText("as 73 Skeet Night");
+  await expect(table).toContainText("as 71 Summer Events");
+  const heads = (await table.locator("tr.budget-head").allInnerTexts()).filter((h) => /Summer Events|Skeet Night|^\s*71-/.test(h));
+  expect(heads.map((h) => h.trim().split(" ")[0])).toEqual(["71", "71-00", "71-03"]);   // Other first, beside the parent
+  // #703: readable in dark mode
+  await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
+  await expect(table.locator("tr.parent-row th").first()).toHaveCSS("background-color", "rgb(47, 58, 70)");
+  await page.screenshot({ path: "e2e-screenshots/dark-budget-review-moved.png", fullPage: true });
 });

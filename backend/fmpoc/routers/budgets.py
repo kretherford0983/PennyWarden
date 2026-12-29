@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from ..deps import Ctx, get_db, require
 from ..models import Budget, FiscalYear
 from ..schemas import (BudgetCreateIn, BudgetHistoryCorrectIn, BudgetHistoryCsvIn, BudgetHistoryIn, BudgetInclusionIn,
-                       BudgetUpdateIn,
+                       BudgetMoveIn, BudgetUpdateIn,
                        FormerBudgetIn, FormerBudgetUpdateIn, FormerLinkIn, InvoicedIncomeIn, ReasonIn)
 from ..services import budget_history as hist
 from ..services import budget_inclusions as incl
@@ -233,6 +233,12 @@ def _mut(fn):
 @router.patch("/{budget_id}")
 def update(budget_id: int, body: BudgetUpdateIn, db: Session = Depends(get_db), ctx: Ctx = Depends(require("budget.manage"))):
     return _mut(svc.update)(budget_id, db, ctx, body)
+
+
+@router.post("/{budget_id}/move")
+def move(budget_id: int, body: BudgetMoveIn, db: Session = Depends(get_db), ctx: Ctx = Depends(require("budget.manage"))):
+    """2.7.0 (#702): a standalone Draft budget becomes a sub-budget of another budget."""
+    return _mut(svc.move)(budget_id, db, ctx, body)
 
 
 @router.post("/{budget_id}/delete")

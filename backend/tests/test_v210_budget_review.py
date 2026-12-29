@@ -25,7 +25,7 @@ def test_new_path_and_old_alias_give_the_same_figures(env, base, hist):
 
 def test_average_of_the_prior_years_shown(env, base, hist):
     r = rep(env, base, years=9)
-    ops = row(r, base["exp"]["id"])
+    ops = row(r, hist["other"])      # 2.7.0 (#702): Operations had no sub-budgets in FY2026
     av = ops["average"]
     assert (av["budgeted"], av["actual"], av["difference"], av["years"]) == ("900.00", "450.00", "-450.00", 1)
     assert av["direction"] == "under" and av["difference_pct"] == ops["history"][0]["difference_pct"]
@@ -38,7 +38,7 @@ def test_csv_has_avg_columns(env, base, hist):
     rows = list(csv.reader(io.StringIO(c.text)))
     head = rows[0]
     assert "Avg budgeted" in head and "Avg actual" in head and "Avg difference" in head
-    ops = next(x for x in rows if x[2] == "1000")
+    ops = next(x for x in rows if x[2] == "1000-00")
     i = head.index("Avg budgeted")
     assert ops[i:i + 4] == ["900.00", "450.00", "-450.00", "1"]
     assert 'filename="budget-review-' in c.headers["content-disposition"]

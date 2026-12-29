@@ -4,13 +4,14 @@ import { Attachments, ErrorBox, Field, FyStatus, GrossBudgetNote, Loading, Modal
 import { useMe } from "../App";
 import { Link } from "../router";
 import { BudgetSection } from "./BudgetTable";
+import { EditFy } from "./FiscalYearForm";
 import { useRequiredDocs, type RequiredDocs } from "../requiredDocs";
 
 export default function FiscalYearDetail({ id }: { id: number }) {
   const { can } = useMe();
   const [d, setD] = useState<any>(null);
   const [err, setErr] = useState<unknown>(null);
-  const [dlg, setDlg] = useState<"approve" | "close" | null>(null);
+  const [dlg, setDlg] = useState<"edit" | "approve" | "close" | null>(null);
   const req = useRequiredDocs();   // 2.7.0 (#673): what this organization requires
   const load = () => api.get(`/api/fiscal-years/${id}`).then(setD, setErr);
   useEffect(() => {
@@ -26,6 +27,7 @@ export default function FiscalYearDetail({ id }: { id: number }) {
       <p><Link to="/fiscal-years">← Fiscal Years</Link></p>
       <div className="page-head">
         <h1>{d.display_name} <FyStatus status={d.status} /></h1>
+        {manage && d.status === "DRAFT" ? <button onClick={() => setDlg("edit")}>Edit…</button> : null}
         {manage && d.status === "DRAFT" ? <button className="primary" onClick={() => setDlg("approve")}>Approve…</button> : null}
         {manage && d.status === "APPROVED" ? <button className="primary" onClick={() => setDlg("close")}>Close Fiscal Year…</button> : null}
         {can("budget.manage") && d.status !== "CLOSED" ? <Link to={`/budgets?fiscal_year_id=${d.id}`}>Edit budgets</Link> : null}
@@ -67,6 +69,7 @@ export default function FiscalYearDetail({ id }: { id: number }) {
       {d.status !== "CLOSED" ? <Closure c={d.closure} /> : null}
       <DocumentationReview fyId={d.id} />
       <FyDocuments fy={d} manage={manage} req={req} onChanged={load} />
+      {dlg === "edit" ? <EditFy fy={d} onClose={() => setDlg(null)} onDone={() => { setDlg(null); load(); }} /> : null}
       {dlg === "approve" ? <Approve fy={d} req={req} onClose={() => setDlg(null)} onDone={() => { setDlg(null); load(); }} /> : null}
       {dlg === "close" ? <Close fy={d} onClose={() => setDlg(null)} onDone={() => { setDlg(null); load(); }} /> : null}
     </div>

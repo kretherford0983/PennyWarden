@@ -26,6 +26,27 @@ reminder's budget link following into the next Fiscal Year.
   with new pictures from the made-up demo organization, plus what 2.5 and 2.6 added. The demo organization gains a few
   reminders with the new repeat patterns.
 
+### Budgets
+- **Move a budget under another one** (#702). In a Draft year, **Move to another budget…** makes a budget a sub-budget of
+  another. Its amount, transactions, events, reminders and earlier years go with it, and the main budget's amount goes up to
+  match. A sub-budget made by hand can be linked to its earlier separate budget with **Continues**.
+- **The Budget Review keeps a moved budget's history** (#702): its earlier years show on the sub-budget (*as 53 Trap
+  Shoot*). For years when the main budget had no sub-budgets, its amounts show on **Other** (*as 51 Fundraisers*), which is
+  then listed first, and the main budget shows "—".
+- The Budget Review's main budget rows are readable in dark mode (#703).
+- **Rejected budgets no longer clutter the year** (#704). Once a Fiscal Year is approved, its rejected budgets are hidden on
+  the Budgets and Fiscal Year pages; **Show rejected** brings them back with the requested amount and the reason. One with
+  transactions always shows. They aren't copied into a new year.
+- **The Budget Review lists a budget only for the years it was valid** (#704). One rejected in the chosen year shows as
+  *Not in FY2027, last FY2026* if an earlier year had it, and a past year it was rejected in shows "—". The Budget proposal
+  lists it under *Not in FY2027* too.
+- A rejected or inactive budget of a Draft year can be deleted from its row menu (Budget Admin).
+- **Change a Draft budget's ID** (#700). Editing a Draft budget or sub-budget now includes its ID; renumbering a budget
+  renumbers its sub-budgets with it. Transactions, history and the *Continues* link stay with the budget. Approving
+  fixes the ID.
+- **The period report compares a renumbered budget with the one it continues** (#700). Last year's figures were matched by
+  Budget ID only; the *Continues* link now comes first.
+
 ### Required documentation
 - **An organization can choose which documents are required to approve and close a Fiscal Year** (#673). New in
   System/About → General and on the setup screen: **Budget Approval** — Audit Approval Documentation; **Fiscal Year
@@ -37,6 +58,13 @@ reminder's budget link following into the next Fiscal Year.
   left uncleared at closing can still get its Clear/Post Date once (**Set clear date…** in the register); nothing else
   about it can change.
 - Database: migration `0096_required_documentation`.
+
+### Fiscal Years
+- **Edit a Draft Fiscal Year** (#698). A Budget Manager can correct a Draft year's identifier and dates with **Edit…** on
+  its page. Dates that leave a gap, overlap another year or leave the year's transactions outside it ask for
+  confirmation. Approving still locks the name and dates.
+- **A typed "FY" is dropped** (#698): `FY2027` and `2027` both create **FY2027** (it used to become FYFY2027). A Draft
+  year already named that way can be corrected with **Edit…**.
 
 ### Reminders
 - **More ways to repeat an organization reminder** (#642): on a weekday of the month (the first to fourth, or the

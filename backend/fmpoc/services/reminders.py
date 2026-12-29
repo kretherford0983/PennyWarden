@@ -620,6 +620,8 @@ def _budget_in(db: Session, b: Budget, fy: FiscalYear) -> tuple[Budget, bool]:
     if parent is not None:
         if cur is parent:
             return b, False
+        if cur.parent_budget_id is not None:       # 2.7.0 (#702): the budget was moved and is a sub-budget itself now
+            return cur, cur.fiscal_year_id == fy.id
         _, other = bsvc.children_of(db, cur)
         return (other, cur.fiscal_year_id == fy.id) if other is not None else (b, False)
     return cur, cur.fiscal_year_id == fy.id

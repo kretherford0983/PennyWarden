@@ -311,6 +311,19 @@ Pictures: `scripts/docs_setup_screenshots.mjs` (fresh server, made-up data, stop
 - ACs **AC-REM-REP-001..004** in `tests/test_v270_reminder_repeat_patterns.py`; E2E *#642*. Guide: *Reminders →
   Repeating reminders*.
 
+**2.7.0 — Edit a Draft Fiscal Year, and a typed FY (#698, decided with Kyle 2026-12-29).** No migration; existing years
+aren't renamed. UI: `pages/FiscalYearForm.tsx` (fields shared by New and Edit).
+- **BR-FY-EDIT-001** (extends BR-005) a leading `FY` in the identifier is dropped on create and edit: any case, repeated,
+  with spaces or hyphens after it (`schemas._drop_fy_prefix`). `FY` alone is refused. The duplicate check comes after.
+- **BR-FY-EDIT-002** a Budget Manager changes the identifier and dates of a Draft year (`PATCH /api/fiscal-years/{id}`,
+  audited `FISCAL_YEAR_UPDATED`); Approved and Closed years stay fixed (BR-011).
+- **BR-FY-EDIT-003** changed dates need confirmation for a gap or overlap (BR-006/007) and when transactions on the year's
+  budgets would fall outside them (`FY_TRANSACTIONS_OUTSIDE`). No Fiscal Year review items are created for those; the
+  *outside* column shows them. `continuity-check` takes `fiscal_year_id`, so a year can't overlap itself. Repeating
+  reminders' links are followed again (#626).
+- ACs **AC-FY-EDIT-001..006** in `tests/test_v270_edit_fiscal_year.py`; E2E *#698*. Guide: creating a Fiscal Year and the
+  Fiscal Year page.
+
 **2.7.0 — Required documentation settings (#673, decided with Kyle 2026-12-28).** Migration
 `0096_required_documentation`: `workspace.require_approval_document`, `require_audit_signoff`,
 `require_cleared_to_close` (default on), and `fiscal_year.approved_requirements` / `closed_requirements` (JSON: the
@@ -341,6 +354,47 @@ who has no financial access, can relax these controls — accepted (decision 1);
 - ACs **AC-REQDOC-001..007, 009** in `tests/test_required_documentation.py`; **AC-REQDOC-008** (hints) and the
   confirmation dialog in E2E *#673*. Guide: new page *System/About → Required documentation*; approving, closing, the
   Fiscal Year page, changing a transaction, the first start and who does what updated.
+
+**2.7.0 — Move a budget under another budget (#702, decided with Kyle 2026-12-29).** No migration.
+- **BR-BUD-MOVE-001** `POST /api/budgets/{id}/move` {parent_budget_id, code}, `budget.manage`: both budgets Draft in the same
+  Draft Fiscal Year (409 `BUDGET_NOT_DRAFT`, also when unlocked), same type and same Invoiced Income mark, no sub-budgets of
+  its own, a free code other than 00.
+- **BR-BUD-MOVE-002** the budget row itself is re-parented (`budgets.move`), so links by its id hold. What pointed at its own
+  Other is re-pointed to it: allocations, events, included-in marks, reminders, invoice products, categories, tax rates,
+  invoice lines and tax budgets (sent revisions keep their snapshot). That Other becomes DELETED. The parent's amount goes up
+  by the moved amount. Audited `BUDGET_MOVED`. Following a budget through its Other (`invoice_catalog.budget_for_year`,
+  `reminders._budget_in`) arrives at the moved budget.
+- **BR-BUD-MOVE-003** (changes #89) a sub-budget may continue a budget that had no sub-budgets; never the other way round. A
+  link already set stays valid.
+- **BR-BUD-MOVE-004** Budget Review only: in a year the parent's line had no sub-budgets its figures are on today's Other
+  (`entered_as`), the parent's cell is empty (not in its Avg) and Other is listed first; years before PennyWarden follow the
+  line's first Fiscal Year in PennyWarden. Other is added even at $0.00 when it carries such years. "history on parent" reads
+  "history on Other" there. A figure entered on a parent that already had sub-budgets stays on the parent (#284).
+- ACs **AC-BUD-MOVE-001..006** in `tests/test_v270_move_budget.py`; E2E *#702*. Guide: *Manage budgets*, *Budget history*.
+- **#703:** `--surface-3` is now defined for both themes.
+
+**2.7.0 — Rejected budgets (#704, decided with Kyle 2026-12-29).** No migration. "Unused" = `budgets.rejected_unused`:
+status REJECTED and no live allocation on it or its sub-budgets (a voided transaction counts as one).
+- **BR-BUD-REJ-001** (amends BR-025) the budget tree marks unused rejected budgets `hidden_rejected` when the Fiscal Year isn't
+  Draft; the pages hide them behind *Show rejected*. The API still returns them, and the Audit and Close reports still list
+  them (the record).
+- **BR-BUD-REJ-002** the Budget Review lists a budget only for the years it was valid, in Draft years too:
+  `budget_planning.structure` leaves unused rejected budgets out, prior years skip them ("—", not in Avg), and the line's
+  last valid year is shown as *not in <year>*. The Budget proposal no longer matches last year's budget to a rejected one.
+- **BR-BUD-REJ-003** (amends BR-027) `copy_budgets` skips rejected budgets and sub-budgets.
+- **BR-BUD-REJ-004** *Delete budget…* is in the row menu of a rejected or inactive Draft budget (`budget.delete`, as before).
+- A changed Draft amount is recorded in the audit log only (Kyle).
+- ACs **AC-BUD-REJ-001..006** in `tests/test_v270_rejected_budgets.py`; E2E *#704*. Guide: *Manage budgets*.
+
+**2.7.0 — Change a Draft budget's ID (#700, decided with Kyle 2026-12-29).** No migration.
+- **BR-BUD-ID-001** (extends BR-021, BR-027) `PATCH /api/budgets/{id}` takes `code` while the budget and its Fiscal Year are
+  Draft; otherwise 409 `BUDGET_ID_FIXED`, also on an unlocked approved budget. An unchanged code is always accepted.
+- **BR-BUD-ID-002** a parent's `parent_code` is copied to all its sub-budgets (Other, rejected and deleted ones too).
+  Uniqueness and the reserved codes (0, 00) are as when creating. Audited `BUDGET_UPDATED`.
+- **BR-BUD-ID-003** the period report's prior-year figures (`period_report._prior_matches`) follow `continues_budget_id`
+  first, then the same ID and type, unless another budget continues that one; unlinked sub-budgets and Other are looked up
+  under their parent's match.
+- ACs **AC-BUD-ID-001..006** in `tests/test_v270_edit_budget_id.py`; E2E *#700*. Guide: *Manage budgets*.
 
 **2.6.0 — module sections in the Audit and Close reports (#609, decided with Kyle 2026-11-26).**
 `services/report_modules.py` builds the Invoices and Donations sections; `reports.build_audit_report` adds them after
