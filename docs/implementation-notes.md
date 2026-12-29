@@ -373,6 +373,9 @@ who has no financial access, can relax these controls — accepted (decision 1);
 - **BR-BUD-MOVE-005** (changes #414, Kyle 2026-12-29) in the Budget Review *included in …* names the target by its code and
   name in the reported Fiscal Year (Other when its figures are there); the name it had only when it isn't in that year.
   History windows keep the name of that year.
+- **BR-BUD-MOVE-006** (Kyle 2026-12-29) Other's History window shows the same line as the Budget Review: per linked year of its
+  main budget that year's Other, or the main budget itself when it had no sub-budgets, and then also its entered years
+  (`budgets.lineage`, `budget_history.view` → `follows`; read-only there). The main budget's own History is unchanged.
 - ACs **AC-BUD-MOVE-001..006** in `tests/test_v270_move_budget.py`; E2E *#702*. Guide: *Manage budgets*, *Budget history*.
 - **#703:** `--surface-3` is now defined for both themes.
 

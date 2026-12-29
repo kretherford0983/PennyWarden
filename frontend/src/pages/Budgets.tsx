@@ -270,7 +270,7 @@ function ContinuesField({ fyId, budgetType, subBudget, budgetId, value, onChange
   if (groups && formers && !groups.length && !formers.length) return null; // nothing earlier to continue
   return (
     <Field label="Continues" hint={subBudget ? "The sub-budget of an earlier Fiscal Year that this sub-budget continues, or the budget it was when it stood on its own, or one from before PennyWarden (optional)."
-      : "The budget of an earlier Fiscal Year, or from before PennyWarden, that this budget continues (optional). History then shows them together."}>
+      : "The budget of an earlier Fiscal Year, or from before PennyWarden, that this budget continues (optional). History then shows them together. If this budget has sub-budgets, its Other follows this link."}>
       <select aria-label="Continues budget" value={value} onChange={(e) => onChange(e.target.value)} disabled={groups === null || formers === null}>
         <option value="">— None —</option>
         {(groups || []).map((g) => (
@@ -342,7 +342,7 @@ function BudgetHistory({ row, onClose, manage }: any) {
                       {x.mismatch ? <div className="muted small" data-testid="history-mismatch">Its sub-budgets add up to {money(x.mismatch.budgeted)} budgeted, {money(x.mismatch.actual)} actual.</div> : null}
                     </td>
                     <td className="num">{money(x.budgeted)}</td><td className="num">{money(x.actual)}</td>
-                    {manage ? <td>{x.id ? <span className="row-buttons">
+                    {manage ? <td>{x.id && !en.follows ? <span className="row-buttons">
                       <button type="button" className="small" aria-label={`Correct ${x.fiscal_year_label}`} onClick={() => setEdit({ mode: "correct", e: x })}>Correct</button>
                       <button type="button" className="small" aria-label={`Retire ${x.fiscal_year_label}`} onClick={() => setEdit({ mode: "retire", e: x })}>Retire</button>
                     </span> : null}</td> : null}
@@ -373,7 +373,9 @@ function BudgetHistory({ row, onClose, manage }: any) {
               <ul>{retired.map((x) => <li key={x.id}>{x.fiscal_year_label}: {money(x.budgeted)} budgeted, {money(x.actual)} actual — retired: {x.retire_reason}</li>)}</ul>
             </details>
           ) : null}
-          <FormerLinkLine en={en} manage={manage} onChanged={load} />
+          {/* 2.7.0 (#702): Other has no links of its own; its years are its main budget's from when it had no sub-budgets */}
+          {en.follows ? <p className="hint" data-testid="follows-main">Its earlier years are those of <b>{en.follows.label}</b> from when it had no sub-budgets. Links and earlier years are changed there.</p>
+            : <FormerLinkLine en={en} manage={manage} onChanged={load} />}
           {manage && en.can_enter ? (
             <p className="hint">
               Years before PennyWarden{en.first_year ? <> (before FY{en.first_year})</> : null} can be entered from earlier records. They are labelled <i>Entered</i>, show in this History and the Budget Review, and never change actuals.

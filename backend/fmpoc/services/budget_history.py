@@ -280,7 +280,38 @@ def has_entries(db: Session, b: Budget) -> bool:
 
 
 # ------------------------------------------------------------------ the History view
+def followed_by_other(db: Session, b: Budget) -> Budget | None:
+    """2.7.0 (#702, BR-BUD-MOVE-006): the main budget whose entered years are Other's - its first year in PennyWarden had
+    no sub-budgets, so what was entered for it is what today's Other holds. None for any other budget, or an Other
+    that is linked to a budget from before PennyWarden itself."""
+    if not b.is_other or not b.parent_budget_id or former_of(db, b) is not None:
+        return None
+    from . import budgets as bsvc
+    p = db.get(Budget, b.parent_budget_id)
+    if p.is_budget_zero or not bsvc.has_subs(db, p) or bsvc.has_subs(db, pw_line(db, p)[-1]):
+        return None
+    return p
+
+
 def view(db: Session, ctx, b: Budget) -> dict:
+    main = followed_by_other(db, b)
+    if main is None:
+        return {**_view(db, ctx, b), "follows": None}
+    out = _view(db, ctx, main)
+    from . import budget_inclusions as incl
+    marks = incl.for_view(db, b, out["first_year"])
+    # its own marks, not counted in the years its main budget's line had figures
+    rows = [{**r, "mismatch": None} for r in out["entries"] if not r["from_sub_budgets"]]
+    have = {r["year"] for r in rows if r["counted"]}
+    line = {x.fiscal_year_id for x in pw_line(db, main)}
+    for m in marks:
+        if m["fiscal_year_id"] in line if m["in_pennywarden"] else m["year"] in have:
+            m["counted"] = False
+    return {**out, "entries": rows, "inclusions": marks, "can_enter": False, "is_holder": False,
+            "follows": budget_brief(db, main)}
+
+
+def _view(db: Session, ctx, b: Budget) -> dict:
     """The entered years of a budget's line for its History view: its former budget's entries (retired ones too,
     marked), and for a parent the years filled only by its sub-budgets' entries; the former budget it continues and
     the budget of its line that carries the link."""
