@@ -246,6 +246,7 @@ class BudgetCreateIn(In):
 
 
 class BudgetUpdateIn(In):
+    code: BudgetCode | None = None          # 2.7.0 (#700): Draft budgets only
     name: Str(120) | None = None
     amount: Amount | None = None
     notes: OptStr(4000) = None

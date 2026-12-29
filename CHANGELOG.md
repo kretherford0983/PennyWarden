@@ -26,6 +26,13 @@ reminder's budget link following into the next Fiscal Year.
   with new pictures from the made-up demo organization, plus what 2.5 and 2.6 added. The demo organization gains a few
   reminders with the new repeat patterns.
 
+### Budgets
+- **Change a Draft budget's ID** (#700). Editing a Draft budget or sub-budget now includes its ID; renumbering a budget
+  renumbers its sub-budgets with it. Transactions, history and the *Continues* link stay with the budget. Approving
+  fixes the ID.
+- **The period report compares a renumbered budget with the one it continues** (#700). Last year's figures were matched by
+  Budget ID only; the *Continues* link now comes first.
+
 ### Required documentation
 - **An organization can choose which documents are required to approve and close a Fiscal Year** (#673). New in
   System/About → General and on the setup screen: **Budget Approval** — Audit Approval Documentation; **Fiscal Year

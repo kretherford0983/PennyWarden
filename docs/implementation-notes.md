@@ -355,6 +355,16 @@ who has no financial access, can relax these controls — accepted (decision 1);
   confirmation dialog in E2E *#673*. Guide: new page *System/About → Required documentation*; approving, closing, the
   Fiscal Year page, changing a transaction, the first start and who does what updated.
 
+**2.7.0 — Change a Draft budget's ID (#700, decided with Kyle 2026-12-29).** No migration.
+- **BR-BUD-ID-001** (extends BR-021, BR-027) `PATCH /api/budgets/{id}` takes `code` while the budget and its Fiscal Year are
+  Draft; otherwise 409 `BUDGET_ID_FIXED`, also on an unlocked approved budget. An unchanged code is always accepted.
+- **BR-BUD-ID-002** a parent's `parent_code` is copied to all its sub-budgets (Other, rejected and deleted ones too).
+  Uniqueness and the reserved codes (0, 00) are as when creating. Audited `BUDGET_UPDATED`.
+- **BR-BUD-ID-003** the period report's prior-year figures (`period_report._prior_matches`) follow `continues_budget_id`
+  first, then the same ID and type, unless another budget continues that one; unlinked sub-budgets and Other are looked up
+  under their parent's match.
+- ACs **AC-BUD-ID-001..006** in `tests/test_v270_edit_budget_id.py`; E2E *#700*. Guide: *Manage budgets*.
+
 **2.6.0 — module sections in the Audit and Close reports (#609, decided with Kyle 2026-11-26).**
 `services/report_modules.py` builds the Invoices and Donations sections; `reports.build_audit_report` adds them after
 the events (order: Events, Invoices, Donations, then the signature page). New rules (spec docs unchanged):
