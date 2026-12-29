@@ -1041,10 +1041,11 @@ export function CountSheetReport({ fys, initial, onRun, actions }: { fys: any[];
     if (!fyId) return;
     api.get(`/api/fundraisers?fiscal_year_id=${fyId}&include_archived=true`).then((r: any[]) => {
       setList(r);
-      setFid((cur) => (r.some((f) => String(f.id) === cur) ? cur : r[0] ? String(r[0].id) : ""));
+      setFid((cur) => (cur === "blank" || r.some((f) => String(f.id) === cur) ? cur : r[0] ? String(r[0].id) : "blank"));
     }, () => setList([]));
   }, [fyId]);
   const f = list.find((x) => String(x.id) === fid);
+  const isBlank = fid === "blank";   // 2.7.0 (#712): no fundraiser, its name and date are filled in by hand
   const chosen = signers.filter((x) => x.entity_id);
   const ids = chosen.map((x) => x.entity_id);
   const blank = signers.length - chosen.length;
@@ -1057,7 +1058,7 @@ export function CountSheetReport({ fys, initial, onRun, actions }: { fys: any[];
   if (!extra) p.append("extra_checks", "false");
   p.append("blank_lines", String(blank));   // 1.6.7: a row left empty prints a blank row
   // 2.1.1 (CodeQL js/xss-through-dom): the link uses the id of the fundraiser loaded from the server
-  const href = f ? `/api/fundraisers/${f.id}/count-sheet?${p.toString()}` : null;
+  const href = isBlank ? `/api/fundraisers/blank/count-sheet?${p.toString()}` : f ? `/api/fundraisers/${f.id}/count-sheet?${p.toString()}` : null;
   const upd = (i: number, patch: object) => setSigners(signers.map((y, j) => (j === i ? { ...y, ...patch } : y)));
   return (
     <>
@@ -1071,11 +1072,12 @@ export function CountSheetReport({ fys, initial, onRun, actions }: { fys: any[];
         </Field>
         <Field label="Fundraiser">
           <select aria-label="Count sheet fundraiser" value={fid} onChange={(e) => setFid(e.target.value)}>
-            {list.length ? null : <option value="">No fundraisers in this Fiscal Year</option>}
+            <option value="blank">Blank (no fundraiser)</option>
             {list.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </select>
         </Field>
       </div>
+      {isBlank ? <p className="hint">The fundraiser's name and date print as lines to fill in by hand. Keep a few in reserve, or use one to replace a damaged sheet.</p> : null}
       <h3>Signature lines (1 to 5)</h3>
       {signers.map((x, i) => (
         <div key={i} className="sig-signer row">
@@ -1090,7 +1092,7 @@ export function CountSheetReport({ fys, initial, onRun, actions }: { fys: any[];
       <label className="check"><input type="checkbox" checked={extra} onChange={(e) => setExtra(e.target.checked)} /> Add page 2 for more checks</label>
       <p className="hint">Page 1 has 13 check lines. Page 2 has 30 more and their own total — print it on the back (two-sided printing) or as a second sheet, or print page 1 only when it is not needed.</p>
       {problem ? <div className="alert error" role="alert">{problem}</div> : null}
-      {actions({ open: problem ? null : href, download: problem || !href ? null : `${href}&download=true`, onRun: () => onRun({ fiscal_year_id: fyId, fundraiser_id: fid, extra_checks: extra }, f ? f.name : "") })}
+      {actions({ open: problem ? null : href, download: problem || !href ? null : `${href}&download=true`, onRun: () => onRun({ fiscal_year_id: fyId, fundraiser_id: fid, extra_checks: extra }, isBlank ? "Blank" : f ? f.name : "") })}
     </>
   );
 }

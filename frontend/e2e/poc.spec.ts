@@ -1239,6 +1239,10 @@ test("2.1.0 (#257, #261, #283): Budget Review with projection choices; the Plann
   expect(both.status()).toBe(200);
   expect((await both.body()).length).toBeGreaterThan((await sheet.body()).length);
   // 2.5.0 (#590): the Budget proposal (Budget Managers): a summary on screen, the PDF and the presentation
+  // 2.7.0 (#711): the cheat sheet of the year's budget IDs and names
+  await page.goto("/reports/budget-cheat-sheet");
+  const cheat = await page.request.get((await page.getByRole("link", { name: "Open", exact: true }).getAttribute("href"))!);
+  expect(cheat.headers()["content-type"]).toBe("application/pdf");
   await page.goto("/reports/budget-proposal");
   const bp = page.locator(".report-body");
   await expect(bp.getByTestId("proposal-summary")).toContainText(/(proposed|approved): income \$/);
@@ -3179,6 +3183,10 @@ test("CR-037 / CR-038: cash count sheet PDF; mark a fundraiser as cancelled and 
   const href = await dlg.getByRole("link", { name: "Open", exact: true }).getAttribute("href");
   expect(href).toMatch(/blank_lines=3$/);
   expect((await page.request.get(href!.replace("blank_lines=3", "blank_lines=4"))).status()).toBe(422);
+  // 2.7.0 (#712): without a fundraiser, for spare sheets
+  await dlg.getByLabel("Count sheet fundraiser").selectOption("blank");
+  await expect(dlg.getByRole("link", { name: "Open", exact: true })).toHaveAttribute("href", /\/fundraisers\/blank\/count-sheet\?blank_lines=3$/);
+  await dlg.getByLabel("Count sheet fundraiser").selectOption({ label: "Harvest Dinner" });
   await dlg.getByLabel("Add page 2 for more checks").uncheck();   // page 2 (more check lines, for the back) is optional
   await expect(dlg.getByRole("link", { name: "Open", exact: true })).toHaveAttribute("href", /extra_checks=false&blank_lines=3$/);
   await dlg.getByLabel("Add page 2 for more checks").check();

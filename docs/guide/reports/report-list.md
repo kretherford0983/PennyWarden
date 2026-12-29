@@ -7,6 +7,7 @@
 | **Budget Review** | Each budget's budgeted, actual and difference over the years, with average, projection and next year's budget. |
 | **Planning Sheet** | The budget planning meeting form (see [Planning the next year](../fiscal-years/planning-sheet.md)). |
 | **Budget proposal** | A Draft or Approved year's budgets beside last year's budget and actual, with the change, as a PDF or a presentation for approval (see [Presenting the budget](../fiscal-years/budget-proposal.md)). |
+| **Budget cheat sheet** | The budget IDs and names you can choose in the Register, on one page and without amounts, for a Draft or Approved year. |
 | **Entity activity** | What each entity paid or received in a period. |
 | **Fundraiser detail (audit)** and the **Fiscal Year fundraising report** | See [Event reports](../events/event-reports.md). |
 | **Sales by product & category** and **Sales overview** | Invoice sales for the board, as a PDF or a presentation. See [Invoice reports](../invoices/invoice-reports.md#reports-for-the-board-and-members). |

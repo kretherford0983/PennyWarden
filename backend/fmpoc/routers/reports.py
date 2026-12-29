@@ -286,6 +286,22 @@ def budget_proposal(fiscal_year_id: int = Query(...), commentary: str | None = Q
     return _pdf_response(path, fname, download)
 
 
+@router.get("/budget-cheat-sheet")
+def budget_cheat_sheet(fiscal_year_id: int = Query(...), download: bool = False, db: Session = Depends(get_db),
+                       ctx: Ctx = Depends(require("financial.view"))):
+    """2.7.0 (#711): the budget IDs and names of a Draft or Approved Fiscal Year on one page (PDF)."""
+    from ..services import branding
+    from ..services import budget_cheat_sheet as cheat
+    fy = get_scoped(db, FiscalYear, fiscal_year_id, ctx, "Fiscal Year")
+    rep = cheat.build(db, ctx.workspace_id, fy)
+    with branding.use(db):
+        path, fname, pages = cheat.pdf_file(db.get(Workspace, ctx.workspace_id).name, rep)
+    audit.record(db, ctx, "REPORT_GENERATED", "fiscal_year", fy.id, None,
+                 {"report": "BUDGET_CHEAT_SHEET", "fiscal_year_id": fy.id, "pages": pages})
+    db.commit()
+    return _pdf_response(path, fname, download)
+
+
 @router.get("/period/options")
 def period_options(fiscal_year_id: int = Query(...), db: Session = Depends(get_db),
                    ctx: Ctx = Depends(require("financial.view"))):
