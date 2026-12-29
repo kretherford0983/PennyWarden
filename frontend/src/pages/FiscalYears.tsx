@@ -63,7 +63,10 @@ function CreateFy({ list, onClose }: { list: any[]; onClose: () => void }) {
   const { run, dialog } = useConfirmable();
   useEffect(() => {
     if (!f.copy_from) { setSource(null); return; }
-    api.get(`/api/budgets${qs({ fiscal_year_id: f.copy_from })}`).then((t) => {
+    api.get(`/api/budgets${qs({ fiscal_year_id: f.copy_from })}`).then((all) => {
+      // 2.7.0 (#704): rejected budgets and sub-budgets aren't copied
+      const valid = (l: any[]) => l.filter((b) => b.status !== "REJECTED").map((b) => ({ ...b, children: b.children.filter((c: any) => c.status !== "REJECTED") }));
+      const t = { ...all, income: valid(all.income), expense: valid(all.expense) };
       setSource(t);
       setSelected(new Set([...t.income, ...t.expense].map((b: any) => b.id)));
     });

@@ -124,7 +124,7 @@ def copy_budgets(db: Session, ctx, source: FiscalYear, target: FiscalYear, paren
     def _link(src: Budget) -> int | None:
         return src.id if link and bsvc._continued_by(db, src.id) is None else None
     for p in parents:
-        if p.id not in wanted:
+        if p.id not in wanted or p.status == "REJECTED":     # 2.7.0 (#704, BR-BUD-REJ-003): nor its sub-budgets below
             continue
         np = Budget(workspace_id=target.workspace_id, fiscal_year_id=target.id, parent_code=p.parent_code,
                     name=p.name, budget_type=p.budget_type, amount_cents=p.amount_cents, status="DRAFT",
@@ -133,7 +133,7 @@ def copy_budgets(db: Session, ctx, source: FiscalYear, target: FiscalYear, paren
         db.add(np)
         db.flush()
         explicit, _ = bsvc.children_of(db, p)
-        for c in explicit:
+        for c in (c for c in explicit if c.status != "REJECTED"):
             db.add(Budget(workspace_id=target.workspace_id, fiscal_year_id=target.id, parent_budget_id=np.id,
                           parent_code=np.parent_code, child_code=c.child_code, name=c.name,
                           budget_type=c.budget_type, amount_cents=c.amount_cents, status="DRAFT", notes=c.notes,

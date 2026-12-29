@@ -190,14 +190,15 @@ def test_filters(env, base, hist):
     assert env.bm.get(f"/api/reports/budget-prep?fiscal_year_id={base['fy']['id']}&budget_id={hist['ops26']['id']}").status_code == 422
 
 
-def test_rejected_history_is_labelled(env, base, hist):
+def test_a_year_it_was_rejected_is_left_out(env, base, hist):
+    """2.7.0 (#704): was "labelled Rejected"; a budget is listed only for the years it was valid."""
     f25 = env.fy("2025", "2024-07-01", "2025-06-30")
     old = env.budget(f25["id"], "0800", "Operations", "EXPENSE", "800.00")
     _link(env, hist["ops26"], old["id"])
     assert env.bm.post(f"/api/budgets/{old['id']}/reject", {"reason": "Not needed"}).status_code == 200
     r = rep(env, base, years=9)
     h = row(r, base["exp"]["id"])["history"]
-    assert h[0]["status"] == "REJECTED" and h[0]["code"] == "0800"
+    assert h[0] is None and h[1]["status"] != "REJECTED"
 
 
 def test_pdf_csv_and_audit(env, base, hist):

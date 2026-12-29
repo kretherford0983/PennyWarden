@@ -27,6 +27,13 @@ reminder's budget link following into the next Fiscal Year.
   reminders with the new repeat patterns.
 
 ### Budgets
+- **Rejected budgets no longer clutter the year** (#704). Once a Fiscal Year is approved, its rejected budgets are hidden on
+  the Budgets and Fiscal Year pages; **Show rejected** brings them back with the requested amount and the reason. One with
+  transactions always shows. They aren't copied into a new year.
+- **The Budget Review lists a budget only for the years it was valid** (#704). One rejected in the chosen year shows as
+  *Not in FY2027, last FY2026* if an earlier year had it, and a past year it was rejected in shows "—". The Budget proposal
+  lists it under *Not in FY2027* too.
+- A rejected or inactive budget of a Draft year can be deleted from its row menu (Budget Admin).
 - **Change a Draft budget's ID** (#700). Editing a Draft budget or sub-budget now includes its ID; renumbering a budget
   renumbers its sub-budgets with it. Transactions, history and the *Continues* link stay with the budget. Approving
   fixes the ID.

@@ -35,6 +35,7 @@ export default function Budgets() {
     onEdit: (r: any) => setModal({ kind: "edit", row: r }),
     onAddChild: (r: any) => setModal({ kind: "create", parent: r }),
     onReject: (r: any) => setModal({ kind: "reason", row: r, action: "reject", title: `Reject ${r.label}` }),
+    ...(can("budget.delete") && fy?.status === "DRAFT" ? { onDelete: (r: any) => setModal({ kind: "reason", row: r, action: "delete", title: `Delete ${r.label}` }) } : {}),
     onInactivate: (r: any) => setModal({ kind: "reason", row: r, action: "inactivate", title: `Inactivate ${r.label}` }),
     onUnlock: (r: any) => setModal({ kind: "reason", row: r, action: "unlock", title: `Unlock ${r.label}` }),
     onLock: async (r: any) => { try { await api.post(`/api/budgets/${r.id}/lock`); load(); } catch (e) { setErr(e); } },
@@ -171,7 +172,7 @@ function ReasonForm({ row, action, title, onClose, onSaved }: any) {
     <Modal title={title} onClose={onClose}>
       <GuardedForm onSubmit={submit}>
         <ErrorBox error={err} />
-        {action === "reject" ? <p>A rejected budget's allowed amount becomes 0. Existing allocations are preserved.</p> : null}
+        {action === "reject" ? <p>Rejects the whole budget: its allowed amount becomes 0 and this can't be undone. Existing allocations are preserved. If only the amount was turned down, edit the amount instead.</p> : null}
         {action === "unlock" ? <p>Unlocking permits an authorized amendment and is audited.</p> : null}
         {action === "delete" ? (
           <div className="alert warn" role="alert">

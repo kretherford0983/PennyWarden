@@ -70,6 +70,20 @@ def has_allocations(db: Session, budget_id: int) -> bool:
     return db.scalar(select(TransactionAllocation.id).where(TransactionAllocation.budget_id == budget_id).limit(1)) is not None
 
 
+def rejected_unused(db: Session, b: Budget) -> bool:
+    """2.7.0 (#704, BR-BUD-REJ-001/002): a rejected budget with no transactions was never part of its Fiscal Year: hidden
+    by default once the year is approved and left out of the Budget Review. One with transactions is always shown."""
+    if b.status != "REJECTED":
+        return False
+    from ..models import RegisterTransaction
+    kids = select(Budget.id).where(Budget.parent_budget_id == b.id)
+    return db.scalar(select(TransactionAllocation.id)
+                     .join(RegisterTransaction, RegisterTransaction.id == TransactionAllocation.transaction_id)
+                     .where((TransactionAllocation.budget_id == b.id) | TransactionAllocation.budget_id.in_(kids),
+                            TransactionAllocation.removed_at.is_(None), RegisterTransaction.status != "DELETED")
+                     .limit(1)) is None
+
+
 def state(b: Budget) -> dict:
     """BR-079/080 compact state indicator + accessible text."""
     if b.status == "DELETED":  # 1.7.3 (#52): only Auditors see deleted budgets
@@ -582,6 +596,9 @@ def tree(db: Session, fy: FiscalYear, include_hidden: bool = False, include_dele
         for x in [r, *r["children"]]:
             x["has_history"] = bool(x.get("continues_budget_id") or x.get("continues_former_budget_id")) \
                 or x["id"] in continued
+            # 2.7.0 (#704): the pages hide it unless "Show rejected" is ticked; in a Draft year it stays in the list
+            x["hidden_rejected"] = fy.status != "DRAFT" and x["status"] == "REJECTED" \
+                and rejected_unused(db, db.get(Budget, x["id"]))
     # 2.2.0 (#284): ... or years before PennyWarden are entered for its line
     from . import budget_history as hist
     if db.scalar(select(hist.BudgetHistoryEntry.id).where(hist.BudgetHistoryEntry.workspace_id == fy.workspace_id,

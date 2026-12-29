@@ -135,15 +135,19 @@ def _other_of(db: Session, parent: Budget | None) -> Budget | None:
 
 def structure(db: Session, fy: FiscalYear) -> dict[str, list[dict]]:
     """Income and Expense: parents (not Budget 0, not deleted) with the sub-budgets the Budgets page shows (Other
-    where it is selectable or carries activity - BR-019)."""
+    where it is selectable or carries activity - BR-019). 2.7.0 (#704, BR-BUD-REJ-002): without the rejected budgets that
+    have no transactions - they were never part of the year."""
     t = bsvc.tree(db, fy)
     out: dict[str, list[dict]] = {}
     for key, section in (("INCOME", t["income"]), ("EXPENSE", t["expense"])):
         rows = []
         for r in section:
             p = db.get(Budget, r["id"])
+            if bsvc.rejected_unused(db, p):
+                continue
             rows.append({"budget": p, "simple": r["simple"],
-                         "children": [db.get(Budget, c["id"]) for c in r["children"]]})
+                         "children": [k for k in (db.get(Budget, c["id"]) for c in r["children"])
+                                      if not bsvc.rejected_unused(db, k)]})
         out[key] = rows
     return out
 
@@ -247,7 +251,7 @@ def _predecessors(db: Session, b: Budget) -> dict[int, Budget]:
         if cur is None:
             break
         seen.add(cur.id)
-        if cur.status != "DELETED":
+        if cur.status != "DELETED" and not bsvc.rejected_unused(db, cur):      # 2.7.0 (#704)
             out.setdefault(cur.fiscal_year_id, cur)
     return out
 
@@ -370,22 +374,24 @@ def _add_not_in_year(db: Session, ctx, fy: FiscalYear, shown: list, first: int |
     entered_years = [y for kind, y in shown if kind == "entered"]
 
     def latest(b: Budget) -> Budget:
-        cur, seen = b, {b.id}
+        cur, seen, best = b, {b.id}, b
         while True:
             n = bsvc._continued_by(db, cur.id)
             if n is None or n.id in seen:
-                return cur
+                return best
             nfy = db.get(FiscalYear, n.fiscal_year_id)
             if nfy is None or nfy.start_date >= fy.start_date:
-                return cur
+                return best
             seen.add(n.id)
             cur = n
+            if not bsvc.rejected_unused(db, n):      # 2.7.0 (#704): the last year it was a valid budget
+                best = n
 
     leads: dict[int, Budget] = {}
     for y in fy_years:
         for b in db.scalars(select(Budget).where(Budget.fiscal_year_id == y.id, Budget.status != "DELETED",
                                                  Budget.is_budget_zero.is_(False), Budget.is_other.is_(False))):
-            if b.id in covered:
+            if b.id in covered or bsvc.rejected_unused(db, b):
                 continue
             if b.parent_budget_id is not None and b.parent_budget_id not in covered:
                 continue           # a discontinued parent's row includes it
@@ -402,6 +408,9 @@ def _add_not_in_year(db: Session, ctx, fy: FiscalYear, shown: list, first: int |
             lone.append(f)
             continue
         L = latest(holder)
+        if bsvc.rejected_unused(db, L):              # 2.7.0 (#704): only its entered years are left to show
+            lone.append(f)
+            continue
         if L.fiscal_year_id != fy.id and L.id not in covered:
             leads.setdefault(L.id, L)
 
@@ -411,7 +420,8 @@ def _add_not_in_year(db: Session, ctx, fy: FiscalYear, shown: list, first: int |
 
     extra: dict[str, list[dict]] = {"INCOME": [], "EXPENSE": []}
     for L in leads.values():
-        line = {x.fiscal_year_id: x for x in hist.pw_line(db, L) if x.status != "DELETED"}
+        line = {x.fiscal_year_id: x for x in hist.pw_line(db, L)
+                if x.status != "DELETED" and not bsvc.rejected_unused(db, x)}
         code = _code(db, L)
         figs = entered_of(L)
         cells = []
@@ -568,7 +578,7 @@ def budget_review(db: Session, ctx, fy: FiscalYear, *, years: int = 3, projected
         if not include_next:
             return None
         n = _successor(db, b, next_fy)
-        if n is None:
+        if n is None or bsvc.rejected_unused(db, n):
             return None
         change = n.amount_cents - b.amount_cents
         return {"budget_id": n.id, "code": _code(db, n), "name": n.name, "status": n.status, "amount": fmt(n.amount_cents),
