@@ -386,6 +386,13 @@ status REJECTED and no live allocation on it or its sub-budgets (a voided transa
 - A changed Draft amount is recorded in the audit log only (Kyle).
 - ACs **AC-BUD-REJ-001..006** in `tests/test_v270_rejected_budgets.py`; E2E *#704*. Guide: *Manage budgets*.
 
+**2.7.0 — Budget cheat sheet (#711, from Kyle's sample 2026-12-29).** No migration.
+- **BR-RPT-CHEAT-001** `GET /api/reports/budget-cheat-sheet` (PDF, `financial.view`, audited) lists `budgets.selectable` of a
+  Draft or Approved Fiscal Year without Budget 0 or amounts; Other reads "<budget> (Other)" and comes last. A Draft is marked.
+  One page: 11 to 9 pt, then Income and Expense side by side, then it runs on.
+- `report_grouping._complete` puts it after the Budget proposal in a saved grouping. ACs AC-RPT-CHEAT-001..003 in
+  `tests/test_v270_budget_cheat_sheet.py`.
+
 **2.7.0 — Change a Draft budget's ID (#700, decided with Kyle 2026-12-29).** No migration.
 - **BR-BUD-ID-001** (extends BR-021, BR-027) `PATCH /api/budgets/{id}` takes `code` while the budget and its Fiscal Year are
   Draft; otherwise 409 `BUDGET_ID_FIXED`, also on an unlocked approved budget. An unchanged code is always accepted.
