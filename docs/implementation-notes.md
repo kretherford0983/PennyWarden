@@ -399,6 +399,11 @@ status REJECTED and no live allocation on it or its sub-budgets (a voided transa
 - A changed Draft amount is recorded in the audit log only (Kyle).
 - ACs **AC-BUD-REJ-001..006** in `tests/test_v270_rejected_budgets.py`; E2E *#704*. Guide: *Manage budgets*.
 
+**2.7.0 — Late proceeds in the period report (#724).** Extends #588 decision 5 to the Quarterly / Annual report, PDF and deck.
+`fundraiser_series.late_proceeds` is shared with the Fiscal Year fundraising report; the period report passes its start and
+cutoff, and leaves out an event that ends in the year (it already has a row). The event's own year still stops at the cutoff,
+so the later money is only in the year received. AC-RPT-LATE-001 in `tests/test_v250_late_proceeds.py`.
+
 **2.7.0 — "Expenses over budget" in the period report (#720).** The highlight counted Income budgets above budget as over
 (CR-019). `period_report` highlights: `budgets_over` / `budgets_within` count expense main budgets, `sub_budgets_over` names the
 expense sub-budgets that are over. AC-RPT-OVER-001 in `tests/test_v230_period_report.py`.

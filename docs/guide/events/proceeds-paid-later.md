@@ -27,6 +27,9 @@ copies the flag and the payer. No budget of next year is needed — next year's 
 - *Once*: a linked deposit counts for this event only — another event using the same budget and filter leaves it out.
 - The Fiscal Year fundraising report of the year the money arrived lists it under **Proceeds received this year for
   earlier events**, and the Audit / Close reports of that year include the event.
+- The **Quarterly / Annual** report and presentation stop at the end of their period: the event's own year shows it
+  without the later money, and the report of the year (or quarter) the money arrived lists it under **Proceeds received …
+  for earlier events**, apart from that year's fundraiser figures.
 
 **Unlinking** (with an optional reason) and the outcome are audited. In a Closed year only a Budget Manager can link or
 unlink — it is reporting only: no money changes.

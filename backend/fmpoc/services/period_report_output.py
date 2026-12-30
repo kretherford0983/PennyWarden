@@ -56,6 +56,14 @@ def _pct(x: float | None) -> str:
     return DASH if x is None else f"{x:+.1f}%"
 
 
+LATE_NOTE = ("Paid by outside organizations after the event. Received (and in the bank) this Fiscal Year for events of "
+             "earlier years, so not in this report's fundraiser figures.")       # #724
+
+
+def late_title(rep: dict) -> str:
+    return f"Proceeds received {'this year' if rep['annual'] else 'in ' + rep['period']} for earlier events"
+
+
 def highlight_tiles(rep: dict) -> list[tuple[str, str, str]]:
     h = rep["highlights"]
     per = "the year" if rep["annual"] else rep["period"]
@@ -68,8 +76,10 @@ def highlight_tiles(rep: dict) -> list[tuple[str, str, str]]:
            ("Net cash change", cm(h["net_cash_change"]), f"Accounts, {per}"),
            ("Expenses over budget", str(h["budgets_over"]), over)]
     if h["fundraisers_on"]:
-        out.append(("Fundraiser net", cm(h["fundraiser_net"]),
-                    "Fundraisers of the year" if rep["annual"] else f"Fundraisers that ended in {rep['period']}"))
+        cap = "Fundraisers of the year" if rep["annual"] else f"Fundraisers that ended in {rep['period']}"
+        if h["late_proceeds"]:
+            cap += f". Plus {cm(h['late_proceeds'])} received for earlier events"
+        out.append(("Fundraiser net", cm(h["fundraiser_net"]), cap))
     return out
 
 
@@ -253,7 +263,7 @@ def build_pdf(org: str, rep: dict) -> tuple[bytes, _AuditDoc]:
         if listed:
             data = [_hdr(["Fundraiser", "Ended", "Quarter", "Gross", "Net", "Note"])]
             for r in listed:
-                note = []
+                note = [r["pending"]] if r["pending"] else []
                 if r["revised"]:
                     note.append(f"Revised: {cm(r['change'])} net in {rep['period']}")
                 if r["after_cutoff"]:
@@ -270,6 +280,13 @@ def build_pdf(org: str, rep: dict) -> tuple[bytes, _AuditDoc]:
         if rep["annual"]:
             share = "" if fr["share_of_income"] is None else f", {fr['share_of_income']:.1f}% of the year's income"
             f.append(P(f"Fundraising this year: gross {cm(fr['total_gross'])}, net {cm(fr['total_net'])}{share}.", "body"))
+        if fr["late"]:
+            f += [Spacer(1, 6), *heading(late_title(rep), "h2")]
+            data = [_hdr(["Event", "Event year", "Received", "From", "Amount"])]
+            data += [[P(r["event"], "cell"), P(str(r["event_year"]), "cell"), P(_d(r["date"]), "cell"),
+                      P(r["entity"] or DASH, "cell"), P(cm(r["amount"]), "cellr")] for r in fr["late"]]
+            data.append([P("Total", "cellb"), "", "", "", P(cm(fr["late_total"]), "cellr")])
+            f += [_grid(data, [W - 5.0 * inch, 0.85 * inch, 1.25 * inch, 1.9 * inch, 1.0 * inch]), P(LATE_NOTE, "small")]
         for d in fr["details"]:
             f += [*heading(d["name"], "h2")]
             data = [_hdr(["Income by budget line", "Amount"])] + [[P(k, "cell"), P(cm(v), "cellr")] for k, v in d["income_lines"]]
@@ -402,7 +419,7 @@ def build_pptx(org: str, rep: dict) -> bytes:
     # 5. fundraisers
     fr = rep["fundraisers"]
     if fr["enabled"]:
-        rows = [[r["name"] + (" (Revised)" if r["revised"] else ""), r["quarter"] or "", cm(r["gross"]), cm(r["net"])]
+        rows = [[r["name"] + (" (Revised)" if r["revised"] else "") + (" (proceeds pending)" if r["pending"] else ""), r["quarter"] or "", cm(r["gross"]), cm(r["net"])]
                 for r in fr["listed"]]
         rows.append(["Total" if rep["annual"] else f"Ended in {rep['period']}",
                      "", cm(sum(r["gross"] for r in fr["listed"] if r["in_period"])),
@@ -415,7 +432,19 @@ def build_pptx(org: str, rep: dict) -> bytes:
         deck._notes(sl, ["A fundraiser belongs to the quarter its event ends in. Revised = an earlier quarter's fundraiser "
                          f"with transactions dated in {rep['period']}." if not rep["annual"] else
                          "Gross = income counted for the fundraiser; net = gross − expenses."]
-                    + [f"{r['name']}: activity after {_d(rep['cutoff'])} not included." for r in fr["listed"] if r["after_cutoff"]])
+                    + [f"{r['name']}: activity after {_d(rep['cutoff'])} not included." for r in fr["listed"] if r["after_cutoff"]]
+                    + [f"{r['name']}: {r['pending']}." for r in fr["listed"] if r["pending"]])
+        if fr["late"]:
+            rows = [[r["event"], str(r["event_year"]), _d(r["date"]), r["entity"] or DASH, cm(r["amount"])] for r in fr["late"]]
+            rows.append(["Total", "", "", "", cm(fr["late_total"])])
+            for k, part in enumerate(deck._chunks(rows, deck.TABLE_ROWS)):
+                sl = prs.slides.add_slide(blank)
+                deck._title(sl, "Proceeds received for earlier events" + (" (continued)" if k else ""),
+                            f"Paid after the event; received in {'the year' if rep['annual'] else rep['period']}")
+                deck._table(sl, Inches(0.6), Inches(1.7), Inches(12.1), [["Event", "Event year", "Received", "From", "Amount"]]
+                            + part, [4.6, 1.5, 1.8, 2.4, 1.8], {4},
+                            bold_rows=[i + 1 for i, r in enumerate(part) if r[0] == "Total"])
+                deck._notes(sl, [LATE_NOTE])
         for d in fr["details"]:
             sl = prs.slides.add_slide(blank)
             deck._title(sl, d["name"], f"Ended {_d(d['end_date'])} · gross {cm(d['gross'])} · net {cm(d['net'])}")

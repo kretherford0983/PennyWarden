@@ -27,6 +27,9 @@ reminder's budget link following into the next Fiscal Year.
   reminders with the new repeat patterns.
 
 ### Reports
+- **The Quarterly / Annual report and presentation show proceeds received for earlier events** (#724): a fair's check that
+  arrives in the next Fiscal Year is listed in the year it arrived, apart from that year's fundraiser figures. An event still
+  waiting for its proceeds says so.
 - **The Quarterly / Annual report no longer counts extra income as "over budget"** (#720). *Expenses over budget* counts only
   overspent expense budgets, and names sub-budgets that are over.
 - **Budget cheat sheet** (#711): the year's budget IDs and names on one page, to keep beside the register.
