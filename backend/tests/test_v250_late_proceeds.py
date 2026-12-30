@@ -162,3 +162,58 @@ def test_module_off_awaiting_list_is_empty(env, base):
     _fair(env, base)
     env.admin.put("/api/system/modules", {"fundraisers": False})
     assert env.ru.get("/api/fundraisers/awaiting-proceeds").json() == []
+
+
+def test_period_report_lists_proceeds_for_earlier_events(env, base, monkeypatch):
+    """AC-RPT-LATE-001 (#724): the Quarterly / Annual report and presentation, too."""
+    import datetime as dt
+
+    from pptx import Presentation
+
+    import fmpoc.routers.reports as r
+    monkeypatch.setattr(r, "_today", lambda: dt.date(2027, 12, 1))
+    s = _fair(env, base)
+    fid, fy28 = s["fair"]["id"], s["fy28"]["id"]
+
+    def get(period, fmt="json", fy=fy28):
+        res = env.auditor.get("/api/reports/period", params={"fiscal_year_id": fy, "period": period, "format": fmt})
+        assert res.status_code == 200, res.text
+        return res
+
+    def slides(content):
+        out = []
+        for sl in Presentation(io.BytesIO(content)).slides:
+            t = [sh.text_frame.text for sh in sl.shapes if sh.has_text_frame]
+            t += [c.text for sh in sl.shapes if sh.has_table for row in sh.table.rows for c in row.cells]
+            out.append(" | ".join(t))
+        return out
+
+    # not linked yet: nothing listed; the event's own year says its proceeds are pending
+    assert get("ANNUAL").json()["fundraisers"]["late"] == []
+    text = _text(get("ANNUAL", "pdf", base["fy"]["id"]).content)
+    assert "Proceeds pending — expected September 2027, County Fair Board" in text
+    assert any("2027 County Fair (proceeds pending)" in x for x in slides(get("ANNUAL", "pptx", base["fy"]["id"]).content))
+    res = env.ru.post(f"/api/fundraisers/{fid}/proceeds-lines", {"allocation_id": _alloc(env, fid, "Fair check 2026")})
+    assert res.status_code == 201, res.text
+
+    # the year it was received: listed, and not in that year's fundraiser figures
+    rep = get("ANNUAL").json()
+    fr = rep["fundraisers"]
+    assert [(x["event"], x["event_year"], x["date"], x["entity"], x["amount"]) for x in fr["late"]] == \
+        [("2027 County Fair", 2027, "2027-09-15", "County Fair Board", "2500.00")]
+    assert fr["late_total"] == 250000 and fr["total_gross"] == 0 and rep["highlights"]["late_proceeds"] == 250000
+    text = _text(get("ANNUAL", "pdf").content)
+    assert "Proceeds received this year for earlier events" in text and "Plus $2,500.00 received for earlier events" in text
+    late = [x for x in slides(get("ANNUAL", "pptx").content) if x.startswith("Proceeds received for earlier events")]
+    assert len(late) == 1 and "2027 County Fair" in late[0] and "$2,500.00" in late[0]
+    # a quarter lists only what arrived in it
+    assert get("Q1").json()["fundraisers"]["late_total"] == 250000
+    assert "Proceeds received in Q1 for earlier events" in _text(get("Q1", "pdf").content)
+    assert get("Q2").json()["fundraisers"]["late"] == []
+    # the event's own year stays without the later money (its report stops at June 30)
+    own = get("ANNUAL", fy=base["fy"]["id"]).json()["fundraisers"]
+    assert own["late"] == [] and own["rows"][0]["gross"] == 0 and own["rows"][0]["after_cutoff"] is True
+    import os
+    if os.environ.get("KEEP"):
+        for f, p, y in (("pdf", "a", fy28), ("pptx", "a", fy28), ("pdf", "own", base["fy"]["id"])):
+            open(f"/tmp/lp_{p}.{f}", "wb").write(get("ANNUAL", f, y).content)
