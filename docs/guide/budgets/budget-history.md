@@ -10,6 +10,7 @@ In the Budget Review:
 - its earlier years show on the sub-budget, marked with what it was then, e.g. *as 53 Trap Shoot*;
 - in a year when the main budget had no sub-budgets, its amounts show on **Other**, e.g. *as 51 Fundraisers*, and the main
   budget shows "—", because that money is what Other holds today. The averages follow the same rows;
+- the **History** of Other shows the same years. Other has no link of its own: it follows **Continues** on its main budget;
 - **Other** is listed first, beside the main budget, while any year shown is like that, and last again after that;
 - *history on Other* means a sub-budget had no line of its own that year; any money for it is in Other's amount.
 - *included in …* names the budget as it is in the report's own Fiscal Year, so you can find it on the report. A budget's

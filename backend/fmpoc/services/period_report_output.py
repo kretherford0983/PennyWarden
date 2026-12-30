@@ -59,9 +59,14 @@ def _pct(x: float | None) -> str:
 def highlight_tiles(rep: dict) -> list[tuple[str, str, str]]:
     h = rep["highlights"]
     per = "the year" if rep["annual"] else rep["period"]
+    subs = h["sub_budgets_over"]
+    over = f"{h['budgets_within']} within budget, year to date"
+    if subs:
+        # the slide's tile has room for one name of usual length; the notes name them all
+        over += f". Sub-budgets over: {subs[0] if len(subs) == 1 and len(subs[0]) <= 32 else len(subs)}"
     out = [("Total cash", cm(h["total_cash"]), f"All accounts at {_d(rep['cutoff'])}"),
            ("Net cash change", cm(h["net_cash_change"]), f"Accounts, {per}"),
-           ("Budgets over budget", str(h["budgets_over"]), f"{h['budgets_within']} within budget, year to date")]
+           ("Expenses over budget", str(h["budgets_over"]), over)]
     if h["fundraisers_on"]:
         out.append(("Fundraiser net", cm(h["fundraiser_net"]),
                     "Fundraisers of the year" if rep["annual"] else f"Fundraisers that ended in {rep['period']}"))
@@ -76,6 +81,10 @@ def notes_lines(rep: dict) -> list[str]:
                      + " has not ended" + (" or is not closed" if rep["annual"] else "") + "; figures can still change.")
     if not rep["annual"]:
         lines.append("Earlier quarters of the year are included only in the year-to-date figures.")
+    subs = rep["highlights"]["sub_budgets_over"]
+    lines.append("Expenses over budget counts the expense budgets that spent more than budgeted, year to date; a budget with "
+                 "sub-budgets counts once. Income above budget isn't counted."
+                 + (f" Sub-budgets over budget: {', '.join(subs)}." if subs else ""))
     lines.append("Cash flow counts money in (deposits) and money out (withdrawals) of every register account; "
                  "transfers between accounts (Budget 0) are left out.")
     return lines
