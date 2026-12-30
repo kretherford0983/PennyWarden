@@ -280,8 +280,9 @@ def _fr_totals(rows: list[dict]) -> dict:
 
 def _fundraisers(db: Session, ctx, fy: FiscalYear, p: dict, fy_income: int) -> dict:
     if not fsvc.module_enabled(db, fy.workspace_id):
-        return {"enabled": False, "rows": [], "details": [], "total_gross": 0, "total_net": 0, "period_net": 0}
-    from .fundraiser_series import series_history
+        return {"enabled": False, "rows": [], "details": [], "total_gross": 0, "total_net": 0, "period_net": 0,
+                "late": [], "late_total": 0}
+    from .fundraiser_series import late_proceeds, series_history
     frs = [f for f in db.scalars(select(Fundraiser).where(Fundraiser.workspace_id == fy.workspace_id,
                                                          Fundraiser.archived_at.is_(None),
                                                          Fundraiser.cancelled_at.is_(None),
@@ -298,7 +299,8 @@ def _fundraisers(db: Session, ctx, fy: FiscalYear, p: dict, fy_income: int) -> d
         quarter = next((n for n, (s, e) in qn.items() if s <= f.end_date <= e), None)
         in_period = p["start"] <= f.end_date <= p["cutoff"]
         row = {"id": f.id, "name": f.name, "start_date": f.start_date.isoformat(), "end_date": f.end_date.isoformat(),
-               "quarter": quarter, **t, "after_cutoff": later, "in_period": in_period, "revised": False, "change": None}
+               "quarter": quarter, **t, "after_cutoff": later, "in_period": in_period, "revised": False, "change": None,
+               "pending": fsvc.proceeds_state(db, f)["text"] if fsvc.awaiting(f) else None}
         if not p["annual"] and not in_period:
             moved = [r for r in counted if r["t"].transaction_date >= p["start"]]
             if any(not r["excluded"] for r in moved):
@@ -341,7 +343,9 @@ def _fundraisers(db: Session, ctx, fy: FiscalYear, p: dict, fy_income: int) -> d
     listed = rows if p["annual"] else [r for r in rows if r["in_period"] or r["revised"]]
     total_gross = sum(r["gross"] for r in rows)
     total_net = sum(r["net"] for r in rows)
-    return {"enabled": True, "rows": rows, "listed": listed, "details": details,
+    # #724: received in the period for events of earlier years, so not in the totals here
+    late, late_total = late_proceeds(db, fy.workspace_id, fy, p["start"], p["cutoff"])
+    return {"enabled": True, "rows": rows, "listed": listed, "details": details, "late": late, "late_total": late_total,
             "total_gross": total_gross, "total_net": total_net,
             "period_net": sum(r["net"] for r in rows if r["in_period"]),
             "share_of_income": None if not fy_income else round(total_gross * 100 / fy_income, 1)}
@@ -379,7 +383,7 @@ def build(db: Session, ctx, fy: FiscalYear, period: str, today: dt.date, comment
                        "budgets_within": sum(1 for x in spend if not x["over"] and x["raw_status"] not in ("REJECTED", "INACTIVE")),
                        "sub_budgets_over": [c["label"] for x in spend for c in x["children"] if c["over"]],
                        "fundraiser_net": fr["total_net"] if p["annual"] else fr["period_net"],
-                       "fundraisers_on": fr["enabled"]},
+                       "late_proceeds": fr["late_total"], "fundraisers_on": fr["enabled"]},
         "accounts": accounts, "quarter_names": [n for n, s, _e in quarters(fy) if s <= p["cutoff"]],
         "cash_flow": flow, "budgets": budgets, "fundraisers": fr,
     }
