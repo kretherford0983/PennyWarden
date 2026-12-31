@@ -60,6 +60,10 @@ class Workspace(Base):
     donations_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false(), nullable=False)
     # 2.4.0 (#251): the Invoices module (optional)
     invoices_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false(), nullable=False)
+    # 2.7.0 (#673, BR-REQDOC-001): Required documentation - each on by default; off turns its blocker into a warning
+    require_approval_document: Mapped[bool] = mapped_column(Boolean, default=True, server_default=sa_true(), nullable=False)
+    require_audit_signoff: Mapped[bool] = mapped_column(Boolean, default=True, server_default=sa_true(), nullable=False)
+    require_cleared_to_close: Mapped[bool] = mapped_column(Boolean, default=True, server_default=sa_true(), nullable=False)
     # 2.0.0 (#126): Administrators are warned after this many days without a backup (0 = off)
     backup_warning_days: Mapped[int] = mapped_column(Integer, default=7, server_default="7", nullable=False)
     # 2.0.0 (#130): maintenance mode - on while a message is set (from maintenance_starts_at, if given): everyone but
@@ -113,6 +117,8 @@ class User(Base):
     name_order: Mapped[str | None] = mapped_column(String(12), nullable=True)
     # 2.2.0 (#351): Fundraiser series years - None (newest first) or "asc"
     fundraiser_series_sort: Mapped[str | None] = mapped_column(String(4), nullable=True)
+    # 2.7.0 (#641): near-term reminders shown this many months before their show date (0 = off, tab hidden)
+    reminder_soon_months: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     # 2.3.0 (#375): the Reports screen's recently run (last 5) and each report's last options - JSON, parameters only
     report_prefs: Mapped[str | None] = mapped_column(Text, nullable=True)
     password_changed_at: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
@@ -184,6 +190,10 @@ class FiscalYear(Base):
     approval_no_attachment_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
     approval_no_attachment_set_at: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
     approval_no_attachment_set_by_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # 2.7.0 (#673, BR-REQDOC-003): the Required documentation settings when the year was approved / closed, and what
+    # was relaxed ({"settings": {...}, "relaxed": [...], "uncleared_transaction_ids": [...]}); null = nothing recorded
+    approved_requirements: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    closed_requirements: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow)
     created_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("app_user.id"), nullable=True)
     updated_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
@@ -511,6 +521,8 @@ class Attachment(Base):
     donation_statement_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     # 2.4.0 (#253): a sent invoice's PDF (every revision's stays)
     invoice_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    # 2.7.0 (#628): documentation added when resolving a reminder (never in reports; served through the reminder)
+    reminder_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     removed_at: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
     removed_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("app_user.id"), nullable=True)
@@ -993,11 +1005,22 @@ class Reminder(Base):
     # 2.5.0 (#594): what resolved it - TRANSACTION | EVENT (no FK, like link_id); set when resolving or later
     resolution_link_type: Mapped[str | None] = mapped_column(String(16), nullable=True)
     resolution_link_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # 2.7.0 (#625): the Links list - [{"label", "url"}], http/https only (checked in services/reminders)
+    web_links: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    # 2.7.0 (#643): an organization reminder for one role (BUDGET_MANAGER, REGISTER_USER, BUDGET_USER, AUDITOR); None = Everyone
+    assigned_role: Mapped[str | None] = mapped_column(String(32), nullable=True)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
     updated_by_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     repeat_every: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    repeat_unit: Mapped[str | None] = mapped_column(String(8), nullable=True)  # DAY | WEEK | MONTH | YEAR
+    # DAY | WEEK | MONTH | YEAR; 2.7.0 (#642): NTH_WEEKDAY | WEEKDAYS | MONTH_END
+    repeat_unit: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # 2.7.0 (#642): NTH_WEEKDAY's week (1-4, -1 = last); the weekdays (bitmask, Monday = 1 ... Sunday = 64) for
+    # NTH_WEEKDAY (one bit) and WEEKDAYS; end after this many occurrences; weekend occurrences move to the Friday before
+    repeat_nth: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    repeat_weekdays: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    repeat_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    repeat_weekdays_only: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false(), nullable=False)
     repeat_until: Mapped[dt.date | None] = mapped_column(Date, nullable=True)
     repeat_anchor: Mapped[dt.date | None] = mapped_column(Date, nullable=True)
     repeat_index: Mapped[int] = mapped_column(Integer, default=0, server_default="0")

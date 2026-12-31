@@ -170,3 +170,22 @@ def test_cli_remove_demo(env, demo_blob, tmp_path, capsys):
     assert "was removed" in capsys.readouterr().out
     app2 = create_app(load_settings({"data_dir": d}))
     assert Api(app2).get("/api/system/status").json()["initialized"] is False
+
+
+def test_a_failed_reset_is_reported(env, demo_blob, tmp_path, monkeypatch):
+    """2.7.0 (#243 hardening): a reset that fails is reported by /api/system/status (demo_reset_failed), so the page
+    says so instead of reloading as if it had worked; the next reset clears it."""
+    app = _install_demo(tmp_path, demo_blob, "failing")
+    from fmpoc.routers import demo as demo_router
+
+    def boom(settings):
+        raise OSError("disk full")
+    monkeypatch.setattr(demo_router.svc, "reset_files", boom)
+    assert _anon(app).post("/api/system/demo/reset").status_code == 200
+    _wait_ready(app)
+    st = Api(app).get("/api/system/status").json()
+    assert st["demo_reset_failed"] is True and not st["maintenance"]
+    monkeypatch.undo()
+    assert _anon(app).post("/api/system/demo/reset").status_code == 200
+    _wait_ready(app)
+    assert Api(app).get("/api/system/status").json()["demo_reset_failed"] is False

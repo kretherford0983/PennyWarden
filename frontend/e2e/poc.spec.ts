@@ -1,7 +1,7 @@
 // E2E UI verification (AC-INIT-*, AC-UI-THEME-*, AC-FY-VIS-*, AC-SEC-005/011, AC-AUTH-SELF-001, AC-REG-001).
 import { spawn, spawnSync } from "node:child_process";
 import { createHmac } from "node:crypto";
-import { existsSync, mkdtempSync, readdirSync } from "node:fs";
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
@@ -105,16 +105,76 @@ async function createUser(page: Page, username: string, roleLabel: string) {
   await expect(page.getByRole("cell", { name: username, exact: true })).toBeVisible();
 }
 
+/** 2.7.0 (#683): the first start, stage by stage, with the defaults (only the organization's name). Ends after Initialize. */
+async function initWizard(page: Page, orgName: string) {
+  await expect(page.getByRole("heading", { name: "Welcome to PennyWarden" })).toBeVisible();
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("heading", { name: "Administrator account" })).toBeVisible();
+  await page.getByLabel("First name").fill("Pat");
+  await page.getByLabel("Last name").fill("Example");
+  await page.getByLabel("Username").fill("admin");
+  await page.getByLabel("Email address").fill("admin@example.org");
+  await page.getByLabel("Password", { exact: true }).fill(PW);
+  await page.getByLabel("Password confirmation").fill(PW);
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByLabel("Organization name").fill(orgName);
+  for (const h of ["Organization details", "Required documentation", "Optional modules", "Backups"]) {
+    await expect(page.getByRole("heading", { name: h })).toBeVisible();
+    await page.getByRole("button", { name: "Next" }).click();
+  }
+  await expect(page.getByRole("heading", { name: "Review and initialize" })).toBeVisible();
+  await page.getByRole("button", { name: "Initialize" }).click();
+}
+
 test("AC-INIT-001..007: fresh install wizard bootstraps a working Administrator", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Initialization Wizard" })).toBeVisible();
-  await page.getByLabel("Organization / Workspace Name").fill("E2E Org");
-  await page.getByLabel("Administrator First Name").fill("Pat");
-  await page.getByLabel("Administrator Last Name").fill("Example");
-  await page.getByLabel("Administrator Username").fill("admin");
-  await page.getByLabel("Administrator Email Address").fill("admin@example.org");
+  // 2.7.0 (#683): one topic per step; nothing saved until Initialize; Help opens the guide; Back keeps what was typed
+  await expect(page.getByRole("heading", { name: "Welcome to PennyWarden" })).toBeVisible();
+  await expect(page.getByTestId("setup-step")).toHaveText("Step 1 of 7");
+  // the Light/Dark button: Light by default; the choice carries over to the Administrator (back to Light here)
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.getByRole("button", { name: "Switch to dark mode" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.getByRole("button", { name: "Switch to light mode" }).click();
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByTestId("setup-step")).toHaveText("Step 2 of 7");
+  await expect(page.getByText("On this computer, the first user holds every role")).toBeVisible();
+  await page.getByRole("button", { name: "Help with this step" }).click();
+  await expect(page.getByRole("dialog", { name: "Who does what" })).toBeVisible();
+  await page.getByRole("dialog", { name: "Who does what" }).getByRole("button", { name: "Close" }).click();
+  await page.getByLabel("First name").fill("Pat");
+  await page.getByLabel("Last name").fill("Example");
+  await page.getByLabel("Username").fill("admin");
+  await page.getByLabel("Email address").fill("admin@example.org");
   await page.getByLabel("Password", { exact: true }).fill(PW);
-  await page.getByLabel("Password Confirmation").fill(PW);
+  await page.getByLabel("Password confirmation").fill(PW + "x");
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("alert")).toContainText("do not match");
+  await page.getByLabel("Password confirmation").fill(PW);
+  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByLabel("Organization name").fill("E2E Org");
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect(page.getByLabel("Username")).toHaveValue("admin");
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByLabel("Organization name")).toHaveValue("E2E Org");
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("heading", { name: "Required documentation" })).toBeVisible();
+  await page.getByLabel("Uncleared Transactions").click();                 // the typed confirmation is asked here too
+  await page.getByRole("dialog", { name: "Allow closing with uncleared transactions?" }).getByRole("button", { name: "Keep it required" }).click();
+  await expect(page.getByLabel("Uncleared Transactions")).toBeChecked();
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("heading", { name: "Optional modules" })).toBeVisible();
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByLabel(/Remind Administrators after/)).toHaveValue("7");
+  await page.getByRole("button", { name: "Next" }).click();
+  const review = page.getByTestId("setup-review");
+  await expect(review).toContainText("Pat Example (admin, admin@example.org)");
+  await expect(review).toContainText("E2E Org");
+  await expect(review).toContainText("Uncleared Transactions: required");
+  await expect(review).toContainText("None (can be turned on later)");
+  await page.getByRole("button", { name: "Change Backup reminder" }).click();
+  await expect(page.getByRole("heading", { name: "Backups" })).toBeVisible();
+  await page.getByRole("button", { name: "Next" }).click();
   await page.getByRole("button", { name: "Initialize" }).click();
   await expect(page.getByRole("heading", { name: "Choose your security questions" })).toBeVisible();
   await page.screenshot({ path: "e2e-screenshots/light-security-questions.png", fullPage: true });
@@ -293,6 +353,15 @@ test("AC-FY-VIS-001..007 + AC-BUD: Budget Manager creates Draft FY, budget, inst
   await c.getByRole("button", { name: "Create" }).click();
   await expect(page.getByRole("row", { name: /1000-01 Travel/ })).toBeVisible();
   await expect(page.getByRole("row", { name: /1000-00 Other/ })).toContainText("$75,000.00");
+  // #700: a Draft budget's ID can be changed; its sub-budgets follow
+  for (const [from, to] of [["1000", "1100"], ["1100", "1000"]]) {
+    await page.getByRole("button", { name: `Edit ${from}`, exact: true }).click();
+    const e = page.getByRole("dialog", { name: `Edit ${from} Operations` });
+    await e.getByLabel("Budget ID").fill(to);
+    await e.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("row", { name: new RegExp(`${to}-01 Travel`) })).toBeVisible();
+    await expect(page.getByRole("row", { name: new RegExp(`${to}-00 Other`) })).toBeVisible();
+  }
   // institution + account
   await page.getByRole("link", { name: "Bank Accounts" }).click();
   await page.getByRole("button", { name: "New bank account" }).click();
@@ -483,6 +552,17 @@ test("AC-FY-004 / AC-REG-015: UI confirmation flows (gap warning, void)", async 
   await conf.getByLabel(/explicitly confirm/).check();
   await conf.getByRole("button", { name: "Confirm and continue" }).click();
   await expect(page.getByRole("heading", { name: /FY2029/ })).toBeVisible();
+  // #698: a Draft year's identifier can be corrected, and a typed FY is dropped
+  await page.getByRole("button", { name: "Edit…" }).click();
+  const edit = page.getByRole("dialog", { name: "Edit FY2029" });
+  await edit.getByLabel("Identifier").fill("FY2029X");
+  await expect(edit).toContainText("Displayed as FY2029X");
+  await edit.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("heading", { name: /^FY2029X/ })).toBeVisible();
+  await page.getByRole("button", { name: "Edit…" }).click();
+  await page.getByRole("dialog", { name: "Edit FY2029X" }).getByLabel("Identifier").fill("2029");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("heading", { name: /^FY2029 / })).toBeVisible();
   await logout(page);
   await login(page, "ru1", "Brand-New-Pass-99");
   await page.getByRole("link", { name: "Register" }).click();
@@ -1159,6 +1239,10 @@ test("2.1.0 (#257, #261, #283): Budget Review with projection choices; the Plann
   expect(both.status()).toBe(200);
   expect((await both.body()).length).toBeGreaterThan((await sheet.body()).length);
   // 2.5.0 (#590): the Budget proposal (Budget Managers): a summary on screen, the PDF and the presentation
+  // 2.7.0 (#711): the cheat sheet of the year's budget IDs and names
+  await page.goto("/reports/budget-cheat-sheet");
+  const cheat = await page.request.get((await page.getByRole("link", { name: "Open", exact: true }).getAttribute("href"))!);
+  expect(cheat.headers()["content-type"]).toBe("application/pdf");
   await page.goto("/reports/budget-proposal");
   const bp = page.locator(".report-body");
   await expect(bp.getByTestId("proposal-summary")).toContainText(/(proposed|approved): income \$/);
@@ -1528,7 +1612,7 @@ test("CR-024: a new installation is set up from the backup in the initialization
       await new Promise((r) => setTimeout(r, 250));
     }
     await page.goto(base + "/");
-    await expect(page.getByRole("heading", { name: "Initialization Wizard" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Welcome to PennyWarden" })).toBeVisible();
     await page.getByRole("button", { name: "Restore from a backup instead" }).click();
     await page.getByLabel("Backup file (.fmbak)").setInputFiles(backupFile);
     await page.getByLabel("Backup passphrase").fill("not the passphrase");
@@ -1564,14 +1648,7 @@ test("#231: a server in testing mode shows the banner everywhere and the Testing
       await new Promise((r) => setTimeout(r, 250));
     }
     await page.goto(base + "/");
-    await page.getByLabel("Organization / Workspace Name").fill("Test Server Org");
-    await page.getByLabel("Administrator First Name").fill("Pat");
-    await page.getByLabel("Administrator Last Name").fill("Example");
-    await page.getByLabel("Administrator Username").fill("admin");
-    await page.getByLabel("Administrator Email Address").fill("admin@example.org");
-    await page.getByLabel("Password", { exact: true }).fill(PW);
-    await page.getByLabel("Password Confirmation").fill(PW);
-    await page.getByRole("button", { name: "Initialize" }).click();
+    await initWizard(page, "Test Server Org");   // 2.7.0 (#683): the setup in stages
     const secret = (await page.getByTestId("mfa-secret").textContent())!.replace(/\s/g, "");
     await page.getByLabel("Code from the app").fill(totp(secret));
     await page.getByRole("button", { name: "Turn on two-step verification" }).click();
@@ -1610,9 +1687,24 @@ test("#243: the published demo - built by the script, restored on a new install,
   const bundle = process.env.FM_BUNDLE;
   const dataDir = mkdtempSync(join(tmpdir(), "fm-demo-install-"));
   const args = ["--no-browser", "--port", String(port), "--data-dir", dataDir];
-  const child = spawn(bundle || py, bundle ? args : ["-m", "fmpoc", ...args], { cwd: join(root, "backend"), stdio: "ignore" });
+  // 2.7.0 (#243 hardening): the demo server's own log, added to any failure below so it explains itself
+  const logFile = join(dataDir, "demo-server.log");
+  const logFd = openSync(logFile, "a");
+  const child = spawn(bundle || py, bundle ? args : ["-m", "fmpoc", ...args], { cwd: join(root, "backend"), stdio: ["ignore", logFd, logFd] });
+  const base = `http://127.0.0.1:${port}`;
+  const logTail = () => { try { return readFileSync(logFile, "utf-8").split("\n").slice(-40).join("\n"); } catch { return "(no log)"; } };
+  // signs in and waits for the app - or for the sign-in page's error, reported with the server log
+  const signIn = async (password: string) => {
+    await expect(page.getByLabel("Username")).toBeEditable();
+    await page.getByLabel("Username").fill("demo-register");
+    await page.getByLabel("Password").fill(password);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    const nav = page.getByRole("navigation", { name: "Main navigation" });
+    const problem = page.getByRole("alert");
+    await expect(nav.or(problem).first()).toBeVisible({ timeout: 30_000 });
+    if (!(await nav.isVisible())) throw new Error(`sign-in failed: ${await problem.first().innerText()}\n--- demo server log ---\n${logTail()}`);
+  };
   try {
-    const base = `http://127.0.0.1:${port}`;
     for (let i = 0; i < 120; i++) {
       try { if ((await fetch(`${base}/api/health`)).ok) break; } catch { /* starting */ }
       await new Promise((r) => setTimeout(r, 250));
@@ -1626,10 +1718,7 @@ test("#243: the published demo - built by the script, restored on a new install,
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId("demo-banner")).toContainText("DEMO");
     // the published sign-in, then a change the next reset undoes
-    await page.getByLabel("Username").fill("demo-register");
-    await page.getByLabel("Password").fill("Demo-PennyWarden-2026");
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible({ timeout: 20_000 });
+    await signIn("Demo-PennyWarden-2026");
     await expect(page.getByTestId("demo-banner")).toBeVisible();
     await expect(page.getByTestId("demo-banner").getByRole("button", { name: "Remove the demo and start fresh" })).toHaveCount(0);
     await page.screenshot({ path: "e2e-screenshots/light-demo.png", fullPage: true });
@@ -1640,6 +1729,7 @@ test("#243: the published demo - built by the script, restored on a new install,
     await page.getByRole("button", { name: "Change password" }).click();
     await expect(page.getByText("Password changed.")).toBeVisible();
     await page.getByRole("button", { name: "Sign out" }).click();
+    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();   // signed out before the reset starts
     // Reset demo data from the sign-in page: the published password works again
     const banner = page.getByTestId("demo-banner");
     await banner.getByRole("button", { name: "Reset demo data" }).click();
@@ -1647,12 +1737,15 @@ test("#243: the published demo - built by the script, restored on a new install,
     await expect(banner.getByRole("button", { name: "Resetting…" })).toBeVisible();
     await expect(banner.getByRole("button", { name: "Reset demo data" })).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible({ timeout: 30_000 });
-    await page.getByLabel("Username").fill("demo-register");
-    await page.getByLabel("Password").fill("Demo-PennyWarden-2026");
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible({ timeout: 20_000 });
+    // the server has finished the swap (not paused, and it didn't fail) before signing in
+    await expect.poll(async () => {
+      const st = await (await fetch(`${base}/api/system/status`)).json();
+      return st.maintenance ? "paused" : st.demo_reset_failed ? `reset failed\n${logTail()}` : "ready";
+    }, { timeout: 30_000 }).toBe("ready");
+    await signIn("Demo-PennyWarden-2026");
   } finally {
     child.kill();
+    closeSync(logFd);
   }
 });
 
@@ -2643,7 +2736,7 @@ test("CR-036: organization and personal reminders - bell, dashboard, resolve wit
   await dlg.getByLabel("Reminder", { exact: true }).fill("Renew my token");
   await dlg.getByLabel("Due date").fill(`${Number(today.slice(0, 4)) + 1}-01-15`);
   await dlg.getByRole("button", { name: "Save" }).click();
-  await page.getByRole("tab", { name: "Upcoming" }).click();
+  await page.getByRole("tab", { name: "Scheduled" }).click();
   await expect(page.getByTestId("reminder")).toContainText("Renew my token");
   await expect(page.getByRole("button", { name: "Edit Renew my token" })).toBeVisible();
   await expect(page.getByTestId("bell-count")).toHaveText("1");
@@ -2711,13 +2804,223 @@ test("1.6.7: a recurring organization reminder creates its next occurrence when 
   await expect(dlg).toContainText("The next one will be due");
   await dlg.getByRole("button", { name: "Mark as resolved" }).click();
   await expect(item).toHaveCount(0);
-  await page.getByRole("tab", { name: "Upcoming" }).click();
+  await page.getByRole("tab", { name: "Scheduled" }).click();
   await expect(item).toHaveCount(1);
   await expect(item.getByTestId("reminder-repeat")).toHaveText("Repeats every 3 months");
   await page.screenshot({ path: "e2e-screenshots/light-reminder-repeat-upcoming.png" });
   // deleting the upcoming occurrence ends the series
   page.once("dialog", (d) => d.accept());
   await rowAction(page, "Reconcile the bank statement", "Delete");
+  await expect(item).toHaveCount(0);
+  await logout(page);
+});
+
+// ---------------------------------------------------------------- 2.7.0 (#625): web links in reminders
+test("#625: web links - typed addresses and the Links list open in a new tab; other schemes stay text", async ({ page }) => {
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  await login(page, "bm1");
+  await page.getByRole("link", { name: /Notifications/ }).click();
+  await page.getByRole("button", { name: "New reminder" }).click();
+  const dlg = page.getByRole("dialog", { name: "New reminder" });
+  await dlg.getByLabel("Reminder", { exact: true }).fill("File the annual report");
+  await dlg.getByLabel("Details (optional)").fill("Instructions: https://help.example.org/annual). Not this: javascript:alert(1)");
+  await dlg.getByLabel("Due date").fill(today);
+  await dlg.getByRole("button", { name: "Add link" }).click();
+  await dlg.getByLabel("Label 1").fill("State filing portal");
+  await dlg.getByLabel("Web address 1").fill("https://filing.example.gov/annual");
+  await dlg.getByRole("button", { name: "Save" }).click();
+  const item = page.getByTestId("reminder").filter({ hasText: "File the annual report" });
+  const typed = item.getByRole("link", { name: "https://help.example.org/annual" });
+  await expect(typed).toHaveAttribute("href", "https://help.example.org/annual");   // ")." left out of the link
+  await expect(typed).toHaveAttribute("target", "_blank");
+  await expect(typed).toHaveAttribute("rel", "noopener noreferrer");
+  await expect(item).toContainText("javascript:alert(1)");
+  await expect(item.locator('a[href^="javascript"]')).toHaveCount(0);
+  const listed = item.getByTestId("reminder-web-links").getByRole("link", { name: "State filing portal" });
+  await expect(listed).toHaveAttribute("href", "https://filing.example.gov/annual");
+  await expect(listed).toHaveAttribute("rel", "noopener noreferrer");
+  // a due reminder can't be deleted (CR-036): resolve it so later tests start with nothing due
+  await rowAction(page, "File the annual report", "Resolve…");
+  await page.getByRole("dialog", { name: "Resolve reminder" }).getByRole("button", { name: "Mark as resolved" }).click();
+  await expect(item).toHaveCount(0);
+  await logout(page);
+});
+
+// ---------------------------------------------------------------- 2.7.0 (#627): details and links while Due / resolved
+test("#627: a due reminder's details and links from the dashboard ⋯ menu; steps there too; resolved shows not-copied", async ({ page }) => {
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  await login(page, "bm1");
+  await page.getByRole("link", { name: /Notifications/ }).click();
+  await page.getByRole("button", { name: "New reminder" }).click();
+  let dlg = page.getByRole("dialog", { name: "New reminder" });
+  await dlg.getByRole("combobox").first().selectOption("ORGANIZATION");
+  await dlg.getByLabel("Reminder", { exact: true }).fill("Renew the insurance");
+  await dlg.getByLabel("Due date").fill(today);
+  await dlg.getByRole("combobox", { name: "Repeat", exact: true }).selectOption("yes");
+  await dlg.getByRole("combobox", { name: "Period" }).selectOption("YEAR");
+  await dlg.getByRole("button", { name: "Save" }).click();
+  // the dashboard's ⋯ menu offers the same actions as All reminders (Kyle, 2026-12-11)
+  await page.getByRole("link", { name: "Dashboard" }).click();
+  const card = page.locator("section").filter({ has: page.getByRole("heading", { name: /^Notifications/ }) });
+  const item = card.getByTestId("reminder").filter({ hasText: "Renew the insurance" });
+  await expect(item.getByRole("button", { name: "Edit Renew the insurance" })).toHaveCount(0);   // shown: no full edit
+  await rowAction(card, "Renew the insurance", "Edit details and links…");
+  dlg = page.getByRole("dialog", { name: "Edit details and links" });
+  await expect(dlg).toContainText("can't be changed");
+  await dlg.getByLabel("Details (optional)").fill("Agent: Pat, https://agency.example.com");
+  await dlg.getByRole("button", { name: "Add link" }).click();
+  await dlg.getByLabel("Label 1").fill("Policy portal");
+  await dlg.getByLabel("Web address 1").fill("https://insurer.example.com/policy");
+  await dlg.getByRole("button", { name: "Save" }).click();
+  await expect(item).toContainText("Agent: Pat");
+  await expect(item.getByRole("link", { name: "Policy portal" })).toHaveAttribute("href", "https://insurer.example.com/policy");
+  await rowAction(card, "Renew the insurance", "Add steps…");
+  await expect(page.getByRole("dialog", { name: "Tasks — Renew the insurance" })).toBeVisible();
+  await page.getByRole("dialog", { name: "Tasks — Renew the insurance" }).getByRole("button", { name: "Cancel" }).click();
+  // resolved: still editable, with the warning that the next occurrence isn't changed
+  await rowAction(card, "Renew the insurance", "Resolve…");
+  await page.getByRole("dialog", { name: "Resolve reminder" }).getByRole("button", { name: "Mark as resolved" }).click();
+  await page.getByRole("link", { name: /Notifications/ }).click();
+  await page.getByRole("tab", { name: "Resolved" }).click();
+  await rowAction(page, "Renew the insurance", "Edit details and links…");
+  dlg = page.getByRole("dialog", { name: "Edit details and links" });
+  await expect(dlg.getByTestId("details-not-copied")).toContainText("isn't copied");
+  await dlg.getByRole("button", { name: "Cancel" }).click();
+  // the next occurrence (copied when resolved) carries what was added while due
+  await page.getByRole("tab", { name: "Scheduled" }).click();
+  const nxt = page.getByTestId("reminder").filter({ hasText: "Renew the insurance" });
+  await expect(nxt).toContainText("Agent: Pat");
+  page.once("dialog", (d) => d.accept());
+  await rowAction(page, "Renew the insurance", "Delete");
+  await expect(nxt).toHaveCount(0);
+  await logout(page);
+});
+
+// ---------------------------------------------------------------- 2.7.0 (#628): attachments when resolving
+test("#628: attachments added in the Resolve dialog and later; opened from the reminder; removed", async ({ page }) => {
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  await login(page, "bm1");
+  await page.getByRole("link", { name: /Notifications/ }).click();
+  await page.getByRole("button", { name: "New reminder" }).click();
+  const dlg = page.getByRole("dialog", { name: "New reminder" });
+  await dlg.getByRole("combobox").first().selectOption("ORGANIZATION");
+  await dlg.getByLabel("Reminder", { exact: true }).fill("File the annual form");
+  await dlg.getByLabel("Due date").fill(today);
+  await dlg.getByRole("button", { name: "Save" }).click();
+  await rowAction(page, "File the annual form", "Resolve…");
+  const res = page.getByRole("dialog", { name: "Resolve reminder" });
+  await res.getByTestId("resolve-attachments").setInputFiles({ name: "filed-form.pdf", mimeType: "application/pdf", buffer: pdfOf("filed-form") });
+  await res.getByRole("button", { name: "Mark as resolved" }).click();
+  await expect(res).toHaveCount(0);
+  await page.getByRole("tab", { name: "Resolved" }).click();
+  const item = page.getByTestId("reminder").filter({ hasText: "File the annual form" });
+  const file = item.getByTestId("reminder-attachments").getByRole("link", { name: "filed-form.pdf" });
+  await expect(file).toHaveAttribute("href", /\/api\/reminders\/\d+\/attachments\/\d+\/content$/);
+  expect((await page.request.get(await file.getAttribute("href") as string)).status()).toBe(200);
+  // more later, from the ⋯ menu
+  await rowAction(page, "File the annual form", "Add attachment…");
+  const add = page.getByRole("dialog", { name: "Add attachment" });
+  await add.getByLabel("Files").setInputFiles({ name: "confirmation.pdf", mimeType: "application/pdf", buffer: pdfOf("confirmation") });
+  await add.getByRole("button", { name: "Attach" }).click();
+  await expect(item.getByTestId("reminder-attachments")).toContainText("confirmation.pdf");
+  // removing asks first; the file is kept in the history
+  page.once("dialog", (d) => d.accept());
+  await item.getByRole("button", { name: "Remove filed-form.pdf" }).click();
+  await expect(item.getByTestId("reminder-attachments")).not.toContainText("filed-form.pdf");
+  await logout(page);
+});
+
+// ---------------------------------------------------------------- 2.7.0 (#641): Upcoming window, Scheduled
+test("#641: My account's Upcoming window adds the Upcoming tab; Off hides it; further-out reminders are Scheduled", async ({ page }) => {
+  const d = new Date(); d.setDate(d.getDate() + 40);
+  const due = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  await login(page, "bm1");
+  await page.getByRole("link", { name: /Notifications/ }).click();
+  await expect(page.getByRole("tab", { name: "Upcoming" })).toHaveCount(0);           // Off by default
+  await page.getByRole("button", { name: "New reminder" }).click();
+  const dlg = page.getByRole("dialog", { name: "New reminder" });
+  await dlg.getByRole("combobox").first().selectOption("ORGANIZATION");
+  await dlg.getByLabel("Reminder", { exact: true }).fill("Order next year's checks");
+  await dlg.getByLabel("Due date").fill(due);
+  await dlg.getByLabel("Show days before").fill("0");
+  await dlg.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("tab", { name: "Scheduled" }).click();
+  const item = page.getByTestId("reminder").filter({ hasText: "Order next year's checks" });
+  await expect(item).toBeVisible();
+  // two months ahead: it moves to Upcoming, still fully editable
+  await page.goto("/account");
+  // wait for the setting to be saved before leaving the page (navigating could cancel the request)
+  await Promise.all([page.waitForResponse((r) => r.url().endsWith("/api/me/preferences") && r.ok()),
+                     page.getByLabel("Show upcoming reminders").selectOption("2")]);
+  await page.goto("/notifications");
+  await page.getByRole("tab", { name: "Upcoming" }).click();
+  await expect(item).toBeVisible();
+  await expect(item.getByRole("button", { name: /Edit/ }).or(item.getByRole("button", { name: /More actions|⋯/ })).first()).toBeVisible();
+  await page.getByRole("tab", { name: "Scheduled" }).click();
+  await expect(item).toHaveCount(0);
+  // Off again: the tab is hidden, the reminder is Scheduled
+  await page.goto("/account");
+  // wait for the setting to be saved before leaving the page (navigating could cancel the request)
+  await Promise.all([page.waitForResponse((r) => r.url().endsWith("/api/me/preferences") && r.ok()),
+                     page.getByLabel("Show upcoming reminders").selectOption("0")]);
+  await page.goto("/notifications");
+  await expect(page.getByRole("tab", { name: "Upcoming" })).toHaveCount(0);
+  await page.getByRole("tab", { name: "Scheduled" }).click();
+  page.once("dialog", (x) => x.accept());
+  await rowAction(page, "Order next year's checks", "Delete");
+  await expect(item).toHaveCount(0);
+  await logout(page);
+});
+
+// ---------------------------------------------------------------- 2.7.0 (#644): Resolved date filter
+test("#644: the Resolved tab opens at the last 3 months, offers Fiscal Years and All, and isn't remembered", async ({ page }) => {
+  await login(page, "bm1");
+  await page.getByRole("link", { name: /Notifications/ }).click();
+  await page.getByRole("tab", { name: "Resolved" }).click();
+  const pick = page.getByLabel("Resolved in");
+  await expect(pick).toHaveValue("3m");
+  await expect(pick.locator("option")).toContainText(["Last 3 months", "Last 6 months", "Last 9 months"]);
+  await expect(pick.locator("option").last()).toHaveText("All");
+  await expect(page.getByTestId("reminder").filter({ hasText: "File the annual form" })).toBeVisible();   // resolved today (#628)
+  await pick.selectOption("all");
+  await expect(page.getByTestId("reminder").filter({ hasText: "File the annual form" })).toBeVisible();
+  await page.reload();
+  await page.getByRole("tab", { name: "Resolved" }).click();
+  await expect(page.getByLabel("Resolved in")).toHaveValue("3m");
+  await logout(page);
+});
+
+// ---------------------------------------------------------------- 2.7.0 (#643): assigned to one role
+test("#643: a reminder for Register Users is Due for them, under Assigned to others for the Budget Manager", async ({ page }) => {
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  await login(page, "bm1");
+  await page.getByRole("link", { name: /Notifications/ }).click();
+  await page.getByRole("button", { name: "New reminder" }).click();
+  const dlg = page.getByRole("dialog", { name: "New reminder" });
+  await dlg.getByRole("combobox").first().selectOption("ORGANIZATION");
+  await dlg.getByLabel("Reminder", { exact: true }).fill("Balance the account against the bank");
+  await dlg.getByLabel("Who it's for").selectOption("REGISTER_USER");
+  await dlg.getByLabel("Due date").fill(today);
+  await dlg.getByRole("button", { name: "Save" }).click();
+  await expect(dlg).toHaveCount(0);
+  const item = page.getByTestId("reminder").filter({ hasText: "Balance the account against the bank" });
+  // not Due for Budget Managers: the list has loaded (All shows it) and Mine doesn't
+  await page.getByLabel("Show", { exact: true }).selectOption("all");
+  await expect(item).toBeVisible();
+  await page.getByLabel("Show", { exact: true }).selectOption("mine");
+  await expect(item).toHaveCount(0);
+  await page.getByLabel("Show", { exact: true }).selectOption("others");
+  await expect(item.getByTestId("reminder-assigned")).toHaveText("For Register Users");
+  await logout(page);
+  await login(page, "ru1", "Brand-New-Pass-99");          // Rae changed her password earlier in the suite
+  await page.getByRole("link", { name: /Notifications/ }).click();
+  await expect(page.getByLabel("Show", { exact: true })).toHaveCount(0);                // the filter is for Budget Managers
+  await rowAction(page, "Balance the account against the bank", "Resolve…");
+  await page.getByRole("dialog", { name: "Resolve reminder" }).getByRole("button", { name: "Mark as resolved" }).click();
   await expect(item).toHaveCount(0);
   await logout(page);
 });
@@ -2880,6 +3183,10 @@ test("CR-037 / CR-038: cash count sheet PDF; mark a fundraiser as cancelled and 
   const href = await dlg.getByRole("link", { name: "Open", exact: true }).getAttribute("href");
   expect(href).toMatch(/blank_lines=3$/);
   expect((await page.request.get(href!.replace("blank_lines=3", "blank_lines=4"))).status()).toBe(422);
+  // 2.7.0 (#712): without a fundraiser, for spare sheets
+  await dlg.getByLabel("Count sheet fundraiser").selectOption("blank");
+  await expect(dlg.getByRole("link", { name: "Open", exact: true })).toHaveAttribute("href", /\/fundraisers\/blank\/count-sheet\?blank_lines=3$/);
+  await dlg.getByLabel("Count sheet fundraiser").selectOption({ label: "Harvest Dinner" });
   await dlg.getByLabel("Add page 2 for more checks").uncheck();   // page 2 (more check lines, for the back) is optional
   await expect(dlg.getByRole("link", { name: "Open", exact: true })).toHaveAttribute("href", /extra_checks=false&blank_lines=3$/);
   await dlg.getByLabel("Add page 2 for more checks").check();
@@ -2974,14 +3281,7 @@ test("v1.5.0: a bookmarked page leads to the dashboard address, two-step setup/v
       await cdp.send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.E2E_THROTTLE) });
     }
     await page.goto(base + "/about");
-    await page.getByLabel("Organization / Workspace Name").fill("Server Org");
-    await page.getByLabel("Administrator First Name").fill("Pat");
-    await page.getByLabel("Administrator Last Name").fill("Example");
-    await page.getByLabel("Administrator Username").fill("admin");
-    await page.getByLabel("Administrator Email Address").fill("admin@example.org");
-    await page.getByLabel("Password", { exact: true }).fill(PW);
-    await page.getByLabel("Password Confirmation").fill(PW);
-    await page.getByRole("button", { name: "Initialize" }).click();
+    await initWizard(page, "Server Org");   // 2.7.0 (#683): the setup in stages
     await expect(page.getByRole("heading", { name: "Set up two-step verification" })).toBeVisible();
     await expect(page).toHaveURL(base + "/");
     const secret = (await page.getByTestId("mfa-secret").textContent())!.replace(/\s/g, "");
@@ -2992,6 +3292,8 @@ test("v1.5.0: a bookmarked page leads to the dashboard address, two-step setup/v
     await setupQuestions(page);   // 1.8.0 (#113): after two-step, the security questions
     await expect(page.getByRole("heading", { name: "Administration" })).toBeVisible();
     await page.getByRole("button", { name: "Sign out" }).click();
+    // 2.7.0: wait for the sign-out to finish; navigating at once can cancel the logout request, leaving the session open
+    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 
     // a bookmark into the app: sign-in and the two-step step happen on "/", then the dashboard opens
     await page.goto(base + "/users");
@@ -5210,4 +5512,172 @@ test("2.4.0 polish (#482, #481, #477, #480): turning Invoices on shows Invoices 
     await expect(nav.getByRole("link", { name: "Invoices Setup" })).toHaveCount(0);
   }
   await logout(page);
+});
+
+test("2.7.0 (#673): Required documentation - an Administrator turns off Audit Signoff and, after typing the confirmation, Uncleared Transactions; the Fiscal Year page's hints follow", async ({ page }) => {
+  await login(page, "admin");
+  await page.goto("/about/general");
+  const card = page.getByTestId("required-docs");
+  const signoff = card.getByLabel("Audit Signoff");
+  const uncleared = card.getByLabel("Uncleared Transactions");
+  await expect(card.getByLabel("Audit Approval Documentation")).toBeChecked();
+  await expect(signoff).toBeChecked();
+  await expect(uncleared).toBeChecked();
+  await signoff.click();
+  await expect(card.getByRole("status")).toHaveText("Saved.");
+  await expect(signoff).not.toBeChecked();
+  // AC-REQDOC-009: a strong warning; the button works only once the text is typed; keeping it changes nothing
+  await uncleared.click();
+  const dlg = page.getByRole("dialog", { name: "Allow closing with uncleared transactions?" });
+  await expect(dlg).toContainText("We strongly recommend leaving this checked.");
+  const allow = dlg.getByRole("button", { name: "Allow uncleared transactions" });
+  await expect(allow).toBeDisabled();
+  await dlg.getByTestId("uncleared-confirm-text").fill("ALLOW");
+  await expect(allow).toBeDisabled();
+  await dlg.getByRole("button", { name: "Keep it required" }).click();
+  await expect(dlg).toHaveCount(0);
+  await expect(uncleared).toBeChecked();
+  await uncleared.click();
+  await dlg.getByTestId("uncleared-confirm-text").fill("allow uncleared");
+  await allow.click();
+  await expect(dlg).toHaveCount(0);
+  await expect(uncleared).not.toBeChecked();
+  await expect(card.getByRole("status")).toHaveText("Saved.");
+  await logout(page);
+  // AC-REQDOC-008: the Audit Signoff hint is gone; the approval hint (still required) stays
+  await login(page, "bm1");
+  let fys = await (await page.request.get("/api/fiscal-years")).json();
+  if (!fys.length) {          // run on its own: a Fiscal Year to look at (its warnings confirmed)
+    const me = await (await page.request.get("/api/auth/me")).json();
+    const body: any = { identifier: "2099", start_date: "2099-01-01", end_date: "2099-12-31", confirmations: [] };
+    let r = await page.request.post("/api/fiscal-years", { data: body, headers: { "X-CSRF-Token": me.csrf_token } });
+    if (r.status() === 409) {
+      body.confirmations = ((await r.json()).error.warnings || []).map((w: any) => w.code);
+      r = await page.request.post("/api/fiscal-years", { data: body, headers: { "X-CSRF-Token": me.csrf_token } });
+    }
+    expect(r.status()).toBe(201);
+    fys = [await r.json()];
+  }
+  await page.goto(`/fiscal-years/${fys[0].id}`);
+  const docs = page.locator("section.fy-docs");
+  await expect(docs.getByTestId("signoff-not-required")).toHaveText("Not required (organization setting).");
+  await expect(docs).not.toContainText("Required to close the Fiscal Year");
+  await expect(docs).toContainText("Required before the Fiscal Year can be approved");
+  await logout(page);
+  // back to the defaults for the tests that follow (re-checking needs no confirmation)
+  await login(page, "admin");
+  await page.goto("/about/general");
+  await signoff.click();
+  await expect(card.getByRole("status")).toHaveText("Saved.");
+  await uncleared.click();
+  await expect(dlg).toHaveCount(0);
+  await expect(uncleared).toBeChecked();
+  await logout(page);
+});
+
+test("2.7.0 (#642): repeat patterns - the fourth Friday of every month, weekdays only, 12 times; several weekdays", async ({ page }) => {
+  await login(page, "bm1");
+  await page.getByRole("link", { name: /Notifications/ }).click();
+  await page.getByRole("button", { name: "New reminder" }).click();
+  let dlg = page.getByRole("dialog", { name: "New reminder" });
+  await dlg.getByRole("combobox").first().selectOption("ORGANIZATION");
+  await dlg.getByLabel("Reminder", { exact: true }).fill("Board packet to the treasurer");
+  await dlg.getByRole("combobox", { name: "Repeat", exact: true }).selectOption("yes");
+  await dlg.getByRole("combobox", { name: "Pattern" }).selectOption("NTH_WEEKDAY");
+  await dlg.getByLabel("Starts on").fill("2099-01-01");
+  await dlg.getByRole("combobox", { name: "Week" }).selectOption("4");
+  await dlg.getByRole("combobox", { name: "Day", exact: true }).selectOption("4");
+  await dlg.getByRole("combobox", { name: "Ends" }).selectOption("count");
+  await dlg.getByRole("spinbutton", { name: "Times" }).fill("12");
+  await dlg.getByLabel(/Weekdays only/).check();
+  await dlg.getByRole("button", { name: "Save" }).click();
+  await expect(dlg).toHaveCount(0);
+  await page.getByRole("tab", { name: "Scheduled" }).click();
+  let item = page.getByTestId("reminder").filter({ hasText: "Board packet to the treasurer" });
+  await expect(item.getByTestId("reminder-repeat")).toHaveText("Repeats on the fourth Friday of every month, weekdays only, 12 times");
+  await expect(item).toContainText("2099-01-23");     // the first fourth Friday on or after the start
+  // several weekdays: Saturday and Sunday can't be picked with weekdays only
+  await page.getByRole("button", { name: "New reminder" }).click();
+  dlg = page.getByRole("dialog", { name: "New reminder" });
+  await dlg.getByRole("combobox").first().selectOption("ORGANIZATION");
+  await dlg.getByLabel("Reminder", { exact: true }).fill("Deposit the collection");
+  await dlg.getByRole("combobox", { name: "Repeat", exact: true }).selectOption("yes");
+  await dlg.getByRole("combobox", { name: "Pattern" }).selectOption("WEEKDAYS");
+  await dlg.getByLabel("Starts on").fill("2099-01-01");
+  const days = dlg.getByRole("group", { name: "Days of the week" });
+  await days.getByLabel("Mon").check();
+  await days.getByLabel("Thu").check();
+  await dlg.getByLabel(/Weekdays only/).check();
+  await expect(days.getByLabel("Sat")).toBeDisabled();
+  await dlg.getByRole("spinbutton", { name: "Every" }).fill("2");
+  await dlg.getByRole("button", { name: "Save" }).click();
+  await expect(dlg).toHaveCount(0);
+  item = page.getByTestId("reminder").filter({ hasText: "Deposit the collection" });
+  await expect(item.getByTestId("reminder-repeat")).toHaveText("Repeats every 2 weeks on Monday and Thursday, weekdays only");
+  // tidy up for later tests
+  for (const t of ["Board packet to the treasurer", "Deposit the collection"]) {
+    page.once("dialog", (d) => d.accept());
+    await rowAction(page, t, "Delete");
+    await expect(page.getByTestId("reminder").filter({ hasText: t })).toHaveCount(0);
+  }
+  await logout(page);
+});
+
+test("2.7.0 (#704): rejected budgets are hidden once the year is approved, and shown on request", async ({ page }) => {
+  await login(page, "bm1");
+  const post = await apiAs(page);
+  const fy = await (await post("/api/fiscal-years", { identifier: "2046", start_date: "2045-07-01", end_date: "2046-06-30", confirmations: ["FY_GAP"] })).json();
+  const mk = async (code: string, name: string) => (await (await post("/api/budgets", { fiscal_year_id: fy.id, code, name, budget_type: "EXPENSE", amount: "700.00" })).json()).id;
+  await mk("51", "Fundraisers");
+  await mk("52", "Raffle");
+  await page.goto(`/budgets?fiscal_year_id=${fy.id}`);
+  await rowAction(page, /52 Raffle/, "Reject");
+  const d = page.getByRole("dialog", { name: /Reject/ });
+  await d.getByLabel("Reason (required)").fill("Voted down");
+  await d.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByRole("row", { name: /52 Raffle/ })).toContainText("Rejected: Voted down");   // Draft: still listed
+  expect((await post(`/api/fiscal-years/${fy.id}/approval-no-attachment`, { no_attachment: true, reason: "Test" })).status()).toBe(200);
+  expect((await post(`/api/fiscal-years/${fy.id}/approve`, { confirm_irreversible: true })).status()).toBe(200);
+  await page.reload();
+  await expect(page.getByRole("row", { name: /51 Fundraisers/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /52 Raffle/ })).toHaveCount(0);
+  await page.getByLabel("Show rejected expense budgets (1)").click();
+  await expect(page.getByRole("row", { name: /52 Raffle/ })).toContainText("requested $700.00");
+});
+
+test("2.7.0 (#702): a budget moves under another one and its earlier year follows it in the Budget Review", async ({ page }) => {
+  await login(page, "bm1");
+  const post = await apiAs(page);
+  const year = async (identifier: string, start_date: string, end_date: string, more = {}) =>
+    (await (await post("/api/fiscal-years", { identifier, start_date, end_date, confirmations: ["FY_GAP"], ...more })).json());
+  const old = await year("2048", "2047-07-01", "2048-06-30");
+  const mk = async (code: string, name: string, amount: string) => (await (await post("/api/budgets", { fiscal_year_id: old.id, code, name, budget_type: "EXPENSE", amount })).json()).id;
+  const ids = [await mk("71", "Summer Events", "4500.00"), await mk("73", "Skeet Night", "800.00")];
+  const fy = await year("2049", "2048-07-01", "2049-06-30", { copy_from_fiscal_year_id: old.id, copy_budget_ids: ids });
+  await page.goto(`/budgets?fiscal_year_id=${fy.id}`);
+  await rowAction(page, /73 Skeet Night/, "Move to another budget…");
+  const d = page.getByRole("dialog", { name: /Move 73 Skeet Night/ });
+  await d.getByLabel("Move under").selectOption({ label: "71 Summer Events" });
+  await d.getByLabel("Sub-budget code (e.g. 01)").fill("03");
+  await expect(d.getByTestId("move-preview")).toContainText("$5,300.00");
+  await d.getByRole("button", { name: "Move budget" }).click();
+  await expect(page.getByRole("row", { name: /71-03 Skeet Night/ })).toContainText("$800.00");
+  await expect(page.getByRole("row", { name: /71-00 Other/ })).toContainText("$4,500.00");
+  await page.getByRole("button", { name: /^History of 71-00/ }).click();     // Other follows its main budget's link
+  const hd = page.getByRole("dialog", { name: /History of 71-00/ });
+  await expect(hd.getByRole("row", { name: /FY2048/ })).toContainText("Summer Events");
+  await expect(hd.getByTestId("follows-main")).toContainText("71 Summer Events");
+  await hd.getByRole("button", { name: "Close" }).last().click();
+  await page.goto("/reports/budget-review");
+  await page.getByLabel("Budget Review Fiscal Year").selectOption(String(fy.id));
+  await page.getByRole("button", { name: "Run report" }).click();
+  const table = page.locator(".budget-review").getByRole("table", { name: "Budget Review" });
+  await expect(table).toContainText("as 73 Skeet Night");
+  await expect(table).toContainText("as 71 Summer Events");
+  const heads = (await table.locator("tr.budget-head").allInnerTexts()).filter((h) => /Summer Events|Skeet Night|^\s*71-/.test(h));
+  expect(heads.map((h) => h.trim().split(" ")[0])).toEqual(["71", "71-00", "71-03"]);   // Other first, beside the parent
+  // #703: readable in dark mode
+  await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
+  await expect(table.locator("tr.parent-row th").first()).toHaveCSS("background-color", "rgb(47, 58, 70)");
+  await page.screenshot({ path: "e2e-screenshots/dark-budget-review-moved.png", fullPage: true });
 });

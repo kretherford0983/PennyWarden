@@ -1,6 +1,6 @@
 // v1.4.1 CR-020: dashboard charts (Recharts). Colors: reference categorical palette, validated for this app's light
 // (#ffffff) and dark (#1b2128) surfaces; income = slot 1 (blue), expense = slot 2 (orange) in every chart.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type JSX } from "react";
 import {
   Bar, BarChart, CartesianGrid, Cell, ComposedChart, Legend, Line, LineChart, Pie, PieChart, ReferenceLine,
   ResponsiveContainer, Tooltip, XAxis, YAxis,

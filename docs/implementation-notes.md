@@ -161,6 +161,270 @@ by `tests/test_v260_roles_guide.py`, which also requires a subsection per role i
 domain-mixing message quoted word for word. Linked from who-does-what, manage-users and the user dialog
 (`Users.tsx`, `/help/users/roles-and-responsibilities`).
 
+**2.7.0 — a repeating reminder's link follows the years (#626, decided with Kyle 2026-12-07).** No migration.
+`reminders.follow_link(db, r)` returns the link an open occurrence (`repeat_source_id` set, not resolved) should
+hold, plus a notice; `relink_open(db, ctx)` stores the changes, each audited REMINDER_UPDATED with
+`"link_followed": true` in *after*. Called from `_create_next` (the new occurrence is created with the moved link),
+`fiscal_years.create` (after any copy) and `budgets._set_links` when a *Continues* link is set. Rules:
+- **BR-REM-REPEAT-LINK-001** an occurrence linked to a budget links to the budget in the Fiscal Year containing its
+  due date, following #89 continuation (`budgets._continued_by`) step by step, so renumbered or renamed budgets and
+  skipped years are followed; Budget 0 maps to that year's Budget 0; an *Other* sub-budget follows its parent and
+  takes that year's Other. A Fiscal Year link moves to the Fiscal Year containing the due date.
+- **BR-REM-REPEAT-LINK-002** when that year exists but nothing in it continues the budget, the occurrence keeps the
+  last budget reached and `link_notice` is a *warning* ("No FY2028 budget continues ... Link one in Budgets ..."); when
+  no Fiscal Year covers the due date yet, an *info* notice; the link moves when the year or the link is created.
+- The first reminder of a series, the one resolved, one-time reminders and resolution links (#594) are unchanged.
+  A continuation can't split (a budget is continued by at most one, `ALREADY_CONTINUED`), so nothing is guessed.
+- ACs **AC-REM-REPEAT-LINK-001..005** in `tests/test_v270_reminder_budget_link.py` (copied year; year created later;
+  warning then a renamed continuing budget; Fiscal Year link and a two-year step; one-time and first unchanged).
+  `ReminderItem` shows the notice (warning text, or muted info), also on the dashboard.
+
+**2.7.0 — web links in reminders (#625, decided with Kyle 2026-12-07).** Migration `0092_reminder_web_links`:
+`reminder.web_links` (JSON list of `{label, url}`), separate from the item link (`link_type`/`link_id`, which #626
+moves). `ReminderIn.web_links` (None = leave as is, `[]` clears), checked by `reminders.clean_web_links`; in the
+snapshot (audited before/after) and copied unchanged by `_create_next`. Rules:
+- **BR-REM-LINK-001** web addresses typed in a reminder's details, a step's title or the resolution note are shown as
+  links: `frontend/src/linkify.tsx` builds link elements from the text (no HTML inserted), only `http(s)://`, trailing
+  punctuation and unbalanced closing brackets left out.
+- **BR-REM-LINK-002** the Links list: a label (1-80) and an `http`/`https` URL with a host and no spaces (up to 2,000),
+  at most 10; anything else (`javascript:`, `data:`, `file:`, `mailto:`, relative) is refused with 422. Every link opens
+  in a new tab with `rel="noopener noreferrer"`; the address shows on hover.
+- Security: the scheme allow-list on the server and the element-built links keep a stored link from running script
+  (04-security, output encoding); visibility is the reminder's (personal links stay private).
+- ACs **AC-REM-LINK-001..005** in `tests/test_v270_reminder_web_links.py` (saved beside the item link, edit/clear,
+  audited; schemes refused; limits; copied to the next occurrence; personal stays private). E2E *#625* (typed link with
+  punctuation left out, `javascript:` stays text, the Links list, target and rel).
+
+**2.7.0 — editing a shown or resolved reminder's details and links (#627, decided with Kyle 2026-12-07/11).**
+`PUT /api/reminders/{id}/details` (`ReminderDetailsIn`: details, link_type/link_id, web_links - a full replace of those
+three) by whoever may edit the reminder (`_can_edit`: owner / `reminder.org_manage`) in any state; audited
+REMINDER_UPDATED with `edited_while` (UPCOMING / DUE / RESOLVED). `out()` adds `can_edit_details` (Due or resolved;
+Upcoming uses the full edit) and, on a resolved reminder whose next occurrence exists, `next_occurrence` {id,
+due_date}. Rules:
+- **BR-REM-EDIT-001** changes CR-036's "edit/delete only before the show date": the required fields (title, due date,
+  show-days-before, scope, repeat) and delete stay locked once shown (`REMINDER_DUE`); Details, the item link and web
+  links can be changed while Due and after resolving. Resolution fields (note, #594 link) are unchanged by this.
+- **BR-REM-EDIT-002** added while Due → copied to the next occurrence by `_create_next`; changed after resolving → not
+  copied: the dialog warns, naming the next one's due date, with a link to *Upcoming* (`/notifications?view=upcoming`).
+- **BR-REM-EDIT-003** the Dashboard's Notifications list has the same ⋯ actions as All reminders (Kyle, 2026-12-11):
+  steps (`TasksDialog`) and details (`DetailsDialog`), refreshing in place.
+- ACs **AC-REM-EDIT-001..004** in `tests/test_v270_reminder_edit_details.py` (Due edit, full edit/delete still 409,
+  checks; who may edit; resolved + next not changed; carried forward while Due). E2E *#627* (from the dashboard;
+  steps there; resolved warning; next carries it).
+
+**2.7.0 — attachments when resolving a reminder (#628, decided with Kyle 2026-12-07).** Migration
+`0093_reminder_attachments`: `attachment.reminder_id` (no FK, like `fundraiser_id`). Served only through the reminder:
+`POST /api/reminders/{id}/attachments` (multipart, `attach_anyway` as #425), `GET .../attachments/{aid}/content` and
+`POST .../attachments/{aid}/remove`; `attachments.get` answers 404 for a reminder's attachment, so the generic routes
+never serve one. The file checks are shared (`attachments.check_file`); identical content is stored once
+(`new_record`, #425). `out()` adds `attachments` (active, with `content_url` and `can_remove`) and `can_attach`.
+- **BR-REM-ATT-001** optional attachments on a **resolved** reminder (in the Resolve dialog, which uploads after
+  resolving, or later): added and removed by whoever may resolve it (`_can_resolve`), seen by whoever can see it
+  (`can_see`; a personal reminder's by its owner only). Removing marks it removed with who and when (BR-001), audited
+  ATTACHMENT_ADDED / ATTACHMENT_REMOVED. Never in a report; not copied to the next occurrence; kept when reopened
+  (added again only once resolved).
+- Backups include them (the attachment table and files). Partial restore (#319) keeps attachments with *Data*, so
+  restoring *Reminders* alone brings no reminder attachments, and *Data* alone may bring attachments of reminders that
+  aren't restored (never shown, since they're served through their reminder).
+- ACs **AC-REM-ATT-001..003** in `tests/test_v270_reminder_attachments.py` (add after resolving, duplicate asks, bad
+  type 415, served only through the reminder, remove kept + audited; who adds and sees, personal private; not copied,
+  kept when reopened). E2E *#628* (Resolve dialog, add later, open, remove).
+
+**2.7.0 — the Upcoming window and Scheduled (#641, decided with Kyle 2026-12-11).** Migration
+`0094_user_reminder_soon_months`: `app_user.reminder_soon_months` (0-12, default 0), set by `PUT /api/me/preferences`
+(not audited, like the other display preferences) and returned by `/api/auth/me`. `reminders.is_soon(r, months, day)`;
+`out()` state `SOON` (near-term, the **Upcoming** tab, `view=soon`) next to `UPCOMING` (**Scheduled**, `view=upcoming`
+- the API name is kept). Rules:
+- **BR-REM-SOON-001** the setting, per user, 0-12 months; 0 hides the Upcoming tab (`view=soon` is empty).
+- **BR-REM-SOON-002** the window counts back from the show date (`add_interval(show, MONTH, -n)`, month ends clamped);
+  Due, Upcoming and Scheduled never overlap.
+- **BR-REM-SOON-003** `can_see` (changes CR-036): Register Users also see organization reminders in their own window;
+  **BR-REM-SOON-007** Budget Users and Auditors also see resolved organization reminders (#641 decision 8; #643 will
+  narrow Budget Users to Everyone/their role). Personal reminders stay their owner's.
+- **BR-REM-SOON-004** the bell, the dashboard and `due_count` stay Due only.
+- **BR-REM-SOON-005/006** editing follows the role, not the tab: full edit/delete in Upcoming and Scheduled for whoever
+  may edit; the partial lock starts at Due (#627). Register Users stay read-only on organization reminders.
+- Tabs on Notifications: Due · Upcoming (window set) · Scheduled (`reminder.personal` or `reminder.org_manage`) ·
+  Resolved. Setting under My account → Reminders.
+- ACs **AC-REM-SOON-001..007** in `tests/test_v270_reminder_upcoming_window.py` (the example dates; month-end clamp;
+  0 = today's lists; Register Users read-only, never Scheduled; Budget Users/Auditors: Resolved only extra, personal
+  private; full edit until Due; bell unchanged). `test_v163` updated for decision 8. E2E *#641*; the *Upcoming* tab
+  clicks of older E2E tests now click *Scheduled*.
+
+**2.7.0 — the Resolved date filter (#644, decided with Kyle 2026-12-11).** `GET /api/reminders?view=resolved&range=`
+(`3m` default, `6m`, `9m`, `fy_this`, `fy_last`, `fy_2`, `all`; ignored by the other views) filters on the server by
+the resolved date in the server's local date (CR-036); `GET /api/reminders/resolved-ranges` gives the choices with
+labels and dates for the page.
+- **BR-REM-RES-001** Last 3/6/9 months count back from today (month ends clamped); the tab always opens at 3 months.
+- **BR-REM-RES-002** the year choices are the organization's Fiscal Years (the one containing today, and the two
+  before it), labelled with their names; one that isn't in PennyWarden isn't offered (422 if asked for).
+- ACs **AC-REM-RES-001..003** in `tests/test_v270_reminder_resolved_filter.py`; E2E *#644*.
+
+**2.7.0 — an organization reminder for one role (#643, decided with Kyle 2026-12-11).** Migration
+`0095_reminder_assigned_role`: `reminder.assigned_role` (BUDGET_MANAGER / REGISTER_USER / BUDGET_USER / AUDITOR; null =
+Everyone), in `ReminderIn` (organization only; personal is stored null), the snapshot (audited) and `_create_next`
+(copied). `reminders.mine(ctx, r)`: Everyone or a role the viewer holds (any of combined roles).
+- **BR-REM-ROLE-001** Budget Managers set it (the full edit: until Due); one role or Everyone.
+- **BR-REM-ROLE-002** Due, the near-term Upcoming (#641), the bell (`due_count`) and the dashboard follow it.
+- **BR-REM-ROLE-003** `_can_resolve` (resolve, steps, attachments): Budget Managers and Register Users within the
+  assignment; Budget Users and Auditors only for a reminder assigned to their role. A scoped right, not a new
+  permission (`permissions.PERMISSIONS` is unchanged; `reminder.org_resolve` stays BM + RU). Separation of duties:
+  resolving records that a task was done and changes no financial record, so it doesn't touch BR-003.
+- **BR-REM-ROLE-004** `GET /api/reminders?who=mine|others|all` (default mine) on Due and Resolved, effective for
+  Budget Managers only; Scheduled/Upcoming list everything they may see.
+- **BR-REM-ROLE-005** `can_see` for Resolved: Auditors every organization reminder; Budget Users and Register Users
+  Everyone and their role (narrows #641's BR-REM-SOON-007 for Budget Users).
+- ACs **AC-REM-ROLE-001..005** in `tests/test_v270_reminder_assign_role.py`; E2E *#643*. Roles page: who resolves
+  what.
+
+**2.7.0 — the setup in stages (#683, decided with Kyle 2026-12-28).** `pages/InitWizard.tsx` is seven stages (Welcome,
+Administrator, Organization, Required documentation, Optional modules, Backups, Review) with Back/Next, a progress list
+and **Help with this step** (`pages/SetupGuide.tsx`: the bundled guide page in a dialog, before anyone can sign in).
+Nothing is sent before **Initialize**: `POST /api/system/initialize` takes `organization` (`InitOrganizationIn`, the
+General fields), `modules` (`ModulesIn`), `required_documentation` (#673), `backup_warning_days` and
+`logo_png_base64` (PNG/JPEG, at most 2 MB; the request limit is 6 MB). `bootstrap.apply_setup` applies them in the same
+transaction, each through the service System/About uses (`organization.update`, each module's `set_module` - Invoices
+seeds its catalog, `set_backup_warning_days`, `org_logos.set_logo("full")`), so each is audited the same way; any error
+rolls back everything (AC-INIT-008 unchanged: the installation stays uninitialized). The page sends you back to the
+stage of the field the server refused. Decisions: logo optional at setup; modules behave as if turned on later; Backups
+= the reminder only; no users stage; the Administrator stage explains roles for local / server (`/api/system/status`
+mode). Tests: `tests/test_v270_setup_wizard.py`; E2E AC-INIT-001 walks the stages (Help, Back keeps values, password
+mismatch, the typed confirmation, review, Change); the restore and server-setup tests use the `initWizard` helper.
+Pictures: `scripts/docs_setup_screenshots.mjs` (fresh server, made-up data, stops before Initialize).
+
+**2.7.0 — repeat patterns (#642, decided with Kyle 2026-12-11; cron split off to #674).** Migration
+`0097_reminder_repeat_patterns`: `reminder.repeat_unit` widened to 16 and gains `NTH_WEEKDAY`, `WEEKDAYS`,
+`MONTH_END`; new `repeat_nth` (1-4, -1 = last), `repeat_weekdays` (bitmask, Monday = 1 ... Sunday = 64),
+`repeat_count`, `repeat_weekdays_only`. In `ReminderIn` (weekdays as 0-6) and the snapshot (audited); copied by
+`_create_next`. Existing reminders are unchanged.
+- **BR-REM-REP-001** `pattern_date(r, anchor, k)`: occurrence k counted from `repeat_anchor` (the series' first pattern
+  date) - nth weekday / month end every N months; the ticked weekdays every N weeks (weeks start on Monday); the
+  earlier units as before. For the new patterns the date typed is "Starts on": `first_pattern_date` (the first match on
+  or after it) becomes the anchor.
+- **BR-REM-REP-002** weekdays only: `weekday_move` puts a Saturday/Sunday due date on the Friday before, after the
+  pattern and the "until" check; never fed back into the series (no drift). `show_date` counts from the moved due date.
+  Repeating reminders only; WEEKDAYS can't tick Saturday/Sunday with it (422).
+- **BR-REM-REP-003** end after N times: `repeat_count` occurrences including the first (`next_due` stops at index
+  N-1); an end date or a count, not both (422).
+- `repeat_label` in words ("Repeats on the fourth Friday of every month, weekdays only, 12 times"). Editing keeps the
+  series while the schedule fields are unchanged (as before).
+- ACs **AC-REM-REP-001..004** in `tests/test_v270_reminder_repeat_patterns.py`; E2E *#642*. Guide: *Reminders →
+  Repeating reminders*.
+
+**2.7.0 — Edit a Draft Fiscal Year, and a typed FY (#698, decided with Kyle 2026-12-29).** No migration; existing years
+aren't renamed. UI: `pages/FiscalYearForm.tsx` (fields shared by New and Edit).
+- **BR-FY-EDIT-001** (extends BR-005) a leading `FY` in the identifier is dropped on create and edit: any case, repeated,
+  with spaces or hyphens after it (`schemas._drop_fy_prefix`). `FY` alone is refused. The duplicate check comes after.
+- **BR-FY-EDIT-002** a Budget Manager changes the identifier and dates of a Draft year (`PATCH /api/fiscal-years/{id}`,
+  audited `FISCAL_YEAR_UPDATED`); Approved and Closed years stay fixed (BR-011).
+- **BR-FY-EDIT-003** changed dates need confirmation for a gap or overlap (BR-006/007) and when transactions on the year's
+  budgets would fall outside them (`FY_TRANSACTIONS_OUTSIDE`). No Fiscal Year review items are created for those; the
+  *outside* column shows them. `continuity-check` takes `fiscal_year_id`, so a year can't overlap itself. Repeating
+  reminders' links are followed again (#626).
+- ACs **AC-FY-EDIT-001..006** in `tests/test_v270_edit_fiscal_year.py`; E2E *#698*. Guide: creating a Fiscal Year and the
+  Fiscal Year page.
+
+**2.7.0 — Required documentation settings (#673, decided with Kyle 2026-12-28).** Migration
+`0096_required_documentation`: `workspace.require_approval_document`, `require_audit_signoff`,
+`require_cleared_to_close` (default on), and `fiscal_year.approved_requirements` / `closed_requirements` (JSON: the
+settings at that moment, what was relaxed, and the transactions uncleared at closing). `services/required_docs.py`;
+`GET /api/system/required-documentation` (every role, `system.about`), `PUT` (Administrator, `system.manage`), and
+`required_documentation` in `POST /api/system/initialize`. **This changes documented rules, at Kyle's request:** BR-011 /
+CR-007 (approval document) and BR-013 (Audit Signoff, uncleared transactions) become conditional on the organization's
+settings; BR-057 gains one narrow exception. BR-040 (closing a bank account) is unchanged. BR-003: an Administrator,
+who has no financial access, can relax these controls — accepted (decision 1); it is audited and printed.
+- **BR-REQDOC-001** three settings, on by default; on = exactly the earlier behaviour. Set under System/About → General
+  → Required documentation and on the setup screen; every change audited (`REQUIRED_DOCUMENTATION_CHANGED`, SECURITY).
+- **BR-REQDOC-002** off turns the blocker into a warning marked `not_required`: approval warns `APPROVAL_NOT_REQUIRED`;
+  the closure check lists `UNCLEARED_TRANSACTIONS`, `NO_AUDIT_SIGNOFF`, `APPROVAL_DOCUMENT_MISSING` first among the
+  warnings. The year's "No approval document" mark (CR-007) is unchanged and optional; with it, nothing is relaxed.
+- **BR-REQDOC-003** a year approved or closed without a requirement records it with the settings; the Fiscal Year page
+  (`approved_relaxed`, `closed_relaxed`), the Audit / Close reports (Closure readiness; the Close report's Fiscal Year
+  documents) and the audit snapshot say so ("Closed without an Audit Signoff: not required by this organization's
+  settings."). Later changes to the settings don't change the record.
+- **BR-REQDOC-004** a transaction uncleared at a relaxed closing can get its Clear/Post Date once (a `PATCH` with only
+  `clear_date`), audited `TRANSACTION_CLEARED_AFTER_CLOSE`; any other change is still `FISCAL_YEAR_CLOSED`. Register:
+  **Set clear date…** (`clearable_after_close`).
+- **BR-REQDOC-005** the Fiscal Year documents card's "Required…" hints are shown only while their setting is on;
+  otherwise *Not required (organization setting)*.
+- **BR-REQDOC-006** turning Uncleared Transactions off needs `confirm_text` = `ALLOW UNCLEARED` (any case, trimmed),
+  checked by the server (422 `CONFIRMATION_TEXT_REQUIRED`, nothing saved); the page shows a strong warning and
+  enables its button only once the text is typed. Turning it back on needs nothing.
+- Partial restore: the three settings go with *General*. Reinitialize keeps them (like the modules).
+- ACs **AC-REQDOC-001..007, 009** in `tests/test_required_documentation.py`; **AC-REQDOC-008** (hints) and the
+  confirmation dialog in E2E *#673*. Guide: new page *System/About → Required documentation*; approving, closing, the
+  Fiscal Year page, changing a transaction, the first start and who does what updated.
+
+**2.7.0 — Move a budget under another budget (#702, decided with Kyle 2026-12-29).** No migration.
+- **BR-BUD-MOVE-001** `POST /api/budgets/{id}/move` {parent_budget_id, code}, `budget.manage`: both budgets Draft in the same
+  Draft Fiscal Year (409 `BUDGET_NOT_DRAFT`, also when unlocked), same type and same Invoiced Income mark, no sub-budgets of
+  its own, a free code other than 00.
+- **BR-BUD-MOVE-002** the budget row itself is re-parented (`budgets.move`), so links by its id hold. What pointed at its own
+  Other is re-pointed to it: allocations, events, included-in marks, reminders, invoice products, categories, tax rates,
+  invoice lines and tax budgets (sent revisions keep their snapshot). That Other becomes DELETED. The parent's amount goes up
+  by the moved amount. Audited `BUDGET_MOVED`. Following a budget through its Other (`invoice_catalog.budget_for_year`,
+  `reminders._budget_in`) arrives at the moved budget.
+- **BR-BUD-MOVE-003** (changes #89) a sub-budget may continue a budget that had no sub-budgets; never the other way round. A
+  link already set stays valid.
+- **BR-BUD-MOVE-004** Budget Review only: in a year the parent's line had no sub-budgets its figures are on today's Other
+  (`entered_as`), the parent's cell is empty (not in its Avg) and Other is listed first; years before PennyWarden follow the
+  line's first Fiscal Year in PennyWarden. Other is added even at $0.00 when it carries such years. "history on parent" reads
+  "history on Other" there. A figure entered on a parent that already had sub-budgets stays on the parent (#284).
+- **BR-BUD-MOVE-005** (changes #414, Kyle 2026-12-29) in the Budget Review *included in …* names the target by its code and
+  name in the reported Fiscal Year (Other when its figures are there); the name it had only when it isn't in that year.
+  History windows keep the name of that year.
+- **BR-BUD-MOVE-006** (Kyle 2026-12-29) Other's History window shows the same line as the Budget Review: per linked year of its
+  main budget that year's Other, or the main budget itself when it had no sub-budgets, and then also its entered years
+  (`budgets.lineage`, `budget_history.view` → `follows`; read-only there). The main budget's own History is unchanged.
+- **BR-BUD-MOVE-007** (Kyle 2026-12-29) the Budget proposal (screen data, PDF, presentation, and both when added to the Annual
+  report) follows BR-BUD-MOVE-004: last year's figures of a main budget without sub-budgets then are on this year's Other,
+  listed first; the main budget shows "—" and no change. `previous_as` names what a sub-budget was. Totals don't change.
+- ACs **AC-BUD-MOVE-001..006** in `tests/test_v270_move_budget.py`; E2E *#702*. Guide: *Manage budgets*, *Budget history*.
+- **#703:** `--surface-3` is now defined for both themes.
+
+**2.7.0 — Blank cash count sheet (#712, Kyle 2026-12-29; extends CR-038).** `GET /api/fundraisers/blank/count-sheet` prints the
+sheet with lines for the fundraiser's name and date (both pages; the statement says "the above listed fundraiser"); same options and permission as with a
+fundraiser, audited on the workspace with `blank`. AC-COUNT-BLANK-001 in `tests/test_v164_cancel_count_sheet.py`.
+
+**2.7.0 — Rejected budgets (#704, decided with Kyle 2026-12-29).** No migration. "Unused" = `budgets.rejected_unused`:
+status REJECTED and no live allocation on it or its sub-budgets (a voided transaction counts as one).
+- **BR-BUD-REJ-001** (amends BR-025) the budget tree marks unused rejected budgets `hidden_rejected` when the Fiscal Year isn't
+  Draft; the pages hide them behind *Show rejected*. The API still returns them, and the Audit and Close reports still list
+  them (the record).
+- **BR-BUD-REJ-002** the Budget Review lists a budget only for the years it was valid, in Draft years too:
+  `budget_planning.structure` leaves unused rejected budgets out, prior years skip them ("—", not in Avg), and the line's
+  last valid year is shown as *not in <year>*. The Budget proposal no longer matches last year's budget to a rejected one.
+- **BR-BUD-REJ-003** (amends BR-027) `copy_budgets` skips rejected budgets and sub-budgets.
+- **BR-BUD-REJ-004** *Delete budget…* is in the row menu of a rejected or inactive Draft budget (`budget.delete`, as before).
+- A changed Draft amount is recorded in the audit log only (Kyle).
+- ACs **AC-BUD-REJ-001..006** in `tests/test_v270_rejected_budgets.py`; E2E *#704*. Guide: *Manage budgets*.
+
+**2.7.0 — Late proceeds in the period report (#724).** Extends #588 decision 5 to the Quarterly / Annual report, PDF and deck.
+`fundraiser_series.late_proceeds` is shared with the Fiscal Year fundraising report; the period report passes its start and
+cutoff, and leaves out an event that ends in the year (it already has a row). The event's own year still stops at the cutoff,
+so the later money is only in the year received. AC-RPT-LATE-001 in `tests/test_v250_late_proceeds.py`.
+
+**2.7.0 — "Expenses over budget" in the period report (#720).** The highlight counted Income budgets above budget as over
+(CR-019). `period_report` highlights: `budgets_over` / `budgets_within` count expense main budgets, `sub_budgets_over` names the
+expense sub-budgets that are over. AC-RPT-OVER-001 in `tests/test_v230_period_report.py`.
+
+**2.7.0 — Budget cheat sheet (#711, from Kyle's sample 2026-12-29).** No migration.
+- **BR-RPT-CHEAT-001** `GET /api/reports/budget-cheat-sheet` (PDF, `financial.view`, audited) lists `budgets.selectable` of a
+  Draft or Approved Fiscal Year without Budget 0 or amounts; Other reads "<budget> (Other)" and comes last. A Draft is marked.
+  One page: 11 to 9 pt, then Income and Expense side by side, then it runs on.
+- `report_grouping._complete` puts it after the Budget proposal in a saved grouping. ACs AC-RPT-CHEAT-001..003 in
+  `tests/test_v270_budget_cheat_sheet.py`.
+
+**2.7.0 — Change a Draft budget's ID (#700, decided with Kyle 2026-12-29).** No migration.
+- **BR-BUD-ID-001** (extends BR-021, BR-027) `PATCH /api/budgets/{id}` takes `code` while the budget and its Fiscal Year are
+  Draft; otherwise 409 `BUDGET_ID_FIXED`, also on an unlocked approved budget. An unchanged code is always accepted.
+- **BR-BUD-ID-002** a parent's `parent_code` is copied to all its sub-budgets (Other, rejected and deleted ones too).
+  Uniqueness and the reserved codes (0, 00) are as when creating. Audited `BUDGET_UPDATED`.
+- **BR-BUD-ID-003** the period report's prior-year figures (`period_report._prior_matches`) follow `continues_budget_id`
+  first, then the same ID and type, unless another budget continues that one; unlinked sub-budgets and Other are looked up
+  under their parent's match.
+- ACs **AC-BUD-ID-001..006** in `tests/test_v270_edit_budget_id.py`; E2E *#700*. Guide: *Manage budgets*.
+
 **2.6.0 — module sections in the Audit and Close reports (#609, decided with Kyle 2026-11-26).**
 `services/report_modules.py` builds the Invoices and Donations sections; `reports.build_audit_report` adds them after
 the events (order: Events, Invoices, Donations, then the signature page). New rules (spec docs unchanged):

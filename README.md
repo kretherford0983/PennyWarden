@@ -175,8 +175,9 @@ to the report or page it needs.
 | **Linux server (multiple users)** | `curl -fsSL https://github.com/kretherford0983/PennyWarden/releases/latest/download/install.sh \| sudo bash` — installs or upgrades a systemd service; put an HTTPS reverse proxy in front of it. |
 | **Windows server (multiple users)** | `install-windows-server.ps1` from the latest release (PowerShell as Administrator) installs or upgrades PennyWarden as a Windows service, with HTTPS through Caddy or behind a Cloudflare Tunnel — [Windows server guide](docs/install-windows-server.md). |
 
-The first start shows the **Initialization Wizard** (organization name, administrator account). There are no
-default credentials. Details, HTTPS, Docker and moving data between machines: [docs/deployment.md](docs/deployment.md).
+The first start shows the **Initialization Wizard**: a few short steps for the administrator account, the organization,
+required documentation, optional modules and the backup reminder, saved together at the end. There are no default
+credentials. Details, HTTPS, Docker and moving data between machines: [docs/deployment.md](docs/deployment.md).
 Upgrades never touch your data or configuration: [docs/upgrade.md](docs/upgrade.md). **Make encrypted backups
 regularly** (System/About → Backups → Backup / Restore) and keep them off the machine: [docs/backup-restore.md](docs/backup-restore.md).
 
@@ -205,8 +206,8 @@ in depth: [docs/check-printing.md](docs/check-printing.md). The notes for earlie
 - [docs/implementation-notes.md](docs/implementation-notes.md) — design decisions, including every change request (§1a)
 - [docs/ui-standards.md](docs/ui-standards.md) — UI standards every screen follows: form rows, control heights, action bars
 - [CHANGELOG.md](CHANGELOG.md) — what changed in each version
-- `scripts/demo_data.py` and `scripts/readme_screenshots.mjs` — fill a new, empty installation with a made-up
-  organization and retake the screenshots on this page; `scripts/macos_install_mockups.mjs` redraws the
+- `scripts/demo_data.py`, `scripts/docs_data.py` and `scripts/readme_screenshots.mjs` — fill a new, empty installation
+  with a made-up organization and retake the screenshots on this page and the website; `scripts/macos_install_mockups.mjs` redraws the
   illustrations of [docs/install-macos.md](docs/install-macos.md)
 - [docs/test-data.md](docs/test-data.md) — the private test data set: a workflow-built, encrypted backup of a made-up
   organization for refreshing a test server (`scripts/demo_data.py --profile test`)

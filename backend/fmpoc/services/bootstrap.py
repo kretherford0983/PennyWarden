@@ -45,7 +45,8 @@ def seed_roles(db: Session) -> dict[str, Role]:
 
 
 def initialize(db: Session, settings, ctx, *, workspace_name: str, username: str, email: str, password: str,
-               first_name: str | None = None, last_name: str | None = None) -> User:
+               first_name: str | None = None, last_name: str | None = None,
+               required: dict | None = None, confirm_text: str | None = None, theme: str = "light") -> User:
     if is_initialized(db):
         raise AppError(409, "ALREADY_INITIALIZED", "The application has already been initialized.")
     km = crypto.load_or_create_key(settings.secrets_dir)
@@ -54,6 +55,8 @@ def initialize(db: Session, settings, ctx, *, workspace_name: str, username: str
         ws = Workspace(name=workspace_name)
         db.add(ws)
     ws.name = workspace_name
+    from . import required_docs            # 2.7.0 (#673, AC-REQDOC-006): the setup screens' Required documentation
+    required_docs.apply(ws, required or {}, confirm_text)
     ws.key_check = km.check_value
     ws.next_entity_number = 1
     db.flush()
@@ -71,7 +74,7 @@ def initialize(db: Session, settings, ctx, *, workspace_name: str, username: str
         password_hash=hash_password(password),
         active=True,
         security_domain=COMBINED if len(first_roles) > 1 else "ADMINISTRATOR",
-        theme="light",
+        theme=theme if theme in ("light", "dark") else "light",   # 2.7.0: the setup screens' Light/Dark choice
         password_changed_at=utcnow(),
     )
     db.add(admin)
@@ -91,6 +94,40 @@ def initialize(db: Session, settings, ctx, *, workspace_name: str, username: str
     ctx.workspace_id, ctx.user = ws.id, admin
     audit.record(db, ctx, "SYSTEM_INITIALIZED", "workspace", ws.id, None,
                  {"workspace_name": ws.name, "admin_username": admin.username, "admin_email": admin.email,
-                  "admin_roles": first_roles, "mode": settings.mode},
+                  "admin_roles": first_roles, "mode": settings.mode,
+                  "required_documentation": required_docs.settings(ws)},
                  category="SECURITY")
     return admin
+
+
+def apply_setup(db: Session, ctx, body) -> None:
+    """2.7.0 (#683): the staged setup's choices, saved in the same transaction as initialize (all or nothing). Each is
+    applied as if the Administrator had made it afterwards in System/About, and audited the same way."""
+    import base64
+    import binascii
+    from . import org_logos, organization
+    from . import admin_settings as adm
+    if body.organization is not None:
+        from .organization import ProfileIn
+        given = body.organization.model_dump(exclude_unset=True)
+        if any(v for v in given.values()):
+            organization.update(db, ctx, ProfileIn(name=body.workspace_name, **given))
+    if body.modules is not None:
+        from . import donations, fundraisers, invoices
+        from .checkprint import service as checks
+        for key, svc in (("fundraisers", fundraisers), ("checks", checks), ("donations", donations),
+                         ("invoices", invoices)):
+            if getattr(body.modules, key):
+                svc.set_module(db, ctx, True)
+    if body.backup_warning_days is not None:
+        adm.set_backup_warning_days(db, ctx, body.backup_warning_days)
+    if body.logo_png_base64:
+        try:
+            data = base64.b64decode(body.logo_png_base64, validate=True)
+        except (binascii.Error, ValueError):
+            raise AppError(422, "VALIDATION_ERROR", "The logo could not be read.",
+                           errors=[{"field": "logo", "message": "Choose a PNG or JPEG file."}])
+        if len(data) > org_logos.MAX_BYTES:
+            raise AppError(413, "FILE_TOO_LARGE", "A logo may not exceed 2 MB.")
+        org_logos.set_logo(db, ctx, "full", data)
+    db.flush()

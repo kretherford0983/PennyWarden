@@ -11,6 +11,7 @@ from ..errors import AppError, Warning_, conflict, require_confirmations, valida
 from ..models import (Attachment, Budget, FiscalYear, FiscalYearReview, RegisterTransaction, TransactionAllocation,
                       utcnow)
 from . import budgets as bsvc
+from . import required_docs
 from .common import active_allocation_totals, fy_brief, fy_label, get_scoped
 
 ONE_DAY = dt.timedelta(days=1)
@@ -23,7 +24,8 @@ def snapshot(fy: FiscalYear) -> dict:
             "closed_at": fy.closed_at, "closed_by_user_id": fy.closed_by_user_id,
             "exception_confirmed": fy.exception_confirmed,
             "approval_no_attachment": bool(fy.approval_no_attachment),
-            "approval_no_attachment_reason": fy.approval_no_attachment_reason}
+            "approval_no_attachment_reason": fy.approval_no_attachment_reason,
+            "approved_requirements": fy.approved_requirements, "closed_requirements": fy.closed_requirements}
 
 
 def out(fy: FiscalYear) -> dict:
@@ -31,7 +33,10 @@ def out(fy: FiscalYear) -> dict:
             "end_date": fy.end_date.isoformat(),
             "approved_at": fy.approved_at.isoformat() if fy.approved_at else None,
             "closed_at": fy.closed_at.isoformat() if fy.closed_at else None,
-            "created_at": fy.created_at.isoformat() if fy.created_at else None}
+            "created_at": fy.created_at.isoformat() if fy.created_at else None,
+            # 2.7.0 (#673, BR-REQDOC-003): what the year was approved / closed without, in plain words
+            "approved_relaxed": required_docs.relaxed_lines(fy.approved_requirements, "approved"),
+            "closed_relaxed": required_docs.relaxed_lines(fy.closed_requirements, "closed")}
 
 
 def list_all(db: Session, ws_id: int) -> list[FiscalYear]:
@@ -98,6 +103,8 @@ def create(db: Session, ctx, data) -> FiscalYear:
     audit.record(db, ctx, "FISCAL_YEAR_CREATED", "fiscal_year", fy.id, None,
                  {**snapshot(fy), "confirmed_warnings": [w.code for w in warnings],
                   "copied_from_fiscal_year_id": source.id if source else None, "copied_budget_ids": copied})
+    from . import reminders as rsvc
+    rsvc.relink_open(db, ctx)       # 2.7.0 (#626): repeating reminders' links follow into the new year
     return fy
 
 
@@ -117,7 +124,7 @@ def copy_budgets(db: Session, ctx, source: FiscalYear, target: FiscalYear, paren
     def _link(src: Budget) -> int | None:
         return src.id if link and bsvc._continued_by(db, src.id) is None else None
     for p in parents:
-        if p.id not in wanted:
+        if p.id not in wanted or p.status == "REJECTED":     # 2.7.0 (#704, BR-BUD-REJ-003): nor its sub-budgets below
             continue
         np = Budget(workspace_id=target.workspace_id, fiscal_year_id=target.id, parent_code=p.parent_code,
                     name=p.name, budget_type=p.budget_type, amount_cents=p.amount_cents, status="DRAFT",
@@ -126,7 +133,7 @@ def copy_budgets(db: Session, ctx, source: FiscalYear, target: FiscalYear, paren
         db.add(np)
         db.flush()
         explicit, _ = bsvc.children_of(db, p)
-        for c in explicit:
+        for c in (c for c in explicit if c.status != "REJECTED"):
             db.add(Budget(workspace_id=target.workspace_id, fiscal_year_id=target.id, parent_budget_id=np.id,
                           parent_code=np.parent_code, child_code=c.child_code, name=c.name,
                           budget_type=c.budget_type, amount_cents=c.amount_cents, status="DRAFT", notes=c.notes,
@@ -136,6 +143,26 @@ def copy_budgets(db: Session, ctx, source: FiscalYear, target: FiscalYear, paren
         bsvc.recalc_other(db, np)
         created.append(np.id)
     return created
+
+
+def _transactions_outside(db: Session, fy: FiscalYear, start: dt.date, end: dt.date) -> list[Warning_]:
+    """2.7.0 (#698, BR-FY-EDIT-003): transactions on this year's budgets that are inside its current dates and would be
+    outside the new ones."""
+    n = db.scalar(
+        select(func.count(func.distinct(RegisterTransaction.id)))
+        .join(TransactionAllocation, TransactionAllocation.transaction_id == RegisterTransaction.id)
+        .join(Budget, Budget.id == TransactionAllocation.budget_id)
+        .where(Budget.fiscal_year_id == fy.id, TransactionAllocation.removed_at.is_(None),
+               RegisterTransaction.status == "ACTIVE",
+               RegisterTransaction.transaction_date.between(fy.start_date, fy.end_date),
+               ~RegisterTransaction.transaction_date.between(start, end)))
+    if not n:
+        return []
+    what = "1 transaction" if n == 1 else f"{n} transactions"
+    return [Warning_("FY_TRANSACTIONS_OUTSIDE",
+                     f"WARNING: {what} on this Fiscal Year's budgets would fall outside the new dates. The budgets "
+                     f"stay the same, but the amounts move out of the quarters and show as outside the Fiscal Year.",
+                     transaction_count=n)]
 
 
 def update(db: Session, ctx, fy: FiscalYear, data) -> FiscalYear:
@@ -151,16 +178,21 @@ def update(db: Session, ctx, fy: FiscalYear, data) -> FiscalYear:
                                                  func.upper(FiscalYear.identifier) == ident, FiscalYear.id != fy.id)):
             raise conflict("DUPLICATE_IDENTIFIER", f"FY{ident} already exists.")
         fy.identifier, fy.display_name = ident, f"FY{ident}"
-    warnings = []
+    warnings, dates_changed = [], False
     if (start, end) != (fy.start_date, fy.end_date):
-        warnings = continuity_warnings(db, ctx.workspace_id, start, end, fy.id)
+        continuity = continuity_warnings(db, ctx.workspace_id, start, end, fy.id)
+        warnings = continuity + _transactions_outside(db, fy, start, end)
         require_confirmations(warnings, data.confirmations)
-        fy.exception_confirmed = ",".join(sorted(w.code for w in warnings)) or None
+        fy.exception_confirmed = ",".join(sorted(w.code for w in continuity)) or None
+        dates_changed = True
     fy.start_date, fy.end_date = start, end
     fy.updated_by_user_id = ctx.user.id
     db.flush()
     audit.record(db, ctx, "FISCAL_YEAR_UPDATED", "fiscal_year", fy.id, before,
                  {**snapshot(fy), "confirmed_warnings": [w.code for w in warnings]})
+    if dates_changed:
+        from . import reminders as rsvc
+        rsvc.relink_open(db, ctx)   # 2.7.0 (#626): a repeating reminder's link follows the year that covers its date
     return fy
 
 
@@ -190,17 +222,24 @@ def set_approval_no_attachment(db: Session, ctx, fy: FiscalYear, flag: bool, rea
 
 def approve(db: Session, ctx, fy: FiscalYear, confirm: bool) -> FiscalYear:
     """BR-011: irreversible; validates structures and locks all active budgets.
-    v1.3 CR-007: requires an Approval document, or the "no approval document" mark."""
+    v1.3 CR-007: requires an Approval document, or the "no approval document" mark.
+    2.7.0 (#673, BR-REQDOC-002): unless the organization doesn't require one - then it is a warning."""
     if fy.status != "DRAFT":
         raise conflict("INVALID_STATE", f"{fy.display_name} is already {fy.status.lower()}.")
+    req = required_docs.get(db, fy.workspace_id)
     has_doc = bool(fy_document_counts(db, fy).get("APPROVAL"))
-    if not has_doc and not fy.approval_no_attachment:
+    relaxed = not has_doc and not fy.approval_no_attachment
+    if relaxed and req["require_approval_document"]:
         raise conflict("APPROVAL_DOCUMENT_REQUIRED",
                        "Attach the budget approval document (e.g. signed approval or meeting minutes), or mark that "
                        "the organization produces no approval document, before approving the Fiscal Year.")
     if not confirm:
         warnings = [{"code": "IRREVERSIBLE", "message": "Approval cannot be reversed.", "details": {}}]
-        if not has_doc:
+        if relaxed:
+            warnings.append({"code": "APPROVAL_NOT_REQUIRED", "details": {},
+                             "message": "No approval document is attached: not required by this organization's "
+                                        "settings. The approval records that it was made without one."})
+        elif not has_doc:
             warnings.append({"code": "APPROVAL_NO_ATTACHMENT", "details": {},
                              "message": "No approval document is attached: the Fiscal Year is marked as having no "
                                         "approval document. This will be listed as a warning in the Fiscal Year review."})
@@ -220,6 +259,7 @@ def approve(db: Session, ctx, fy: FiscalYear, confirm: bool) -> FiscalYear:
     fy.status = "APPROVED"
     fy.approved_at = utcnow()
     fy.approved_by_user_id = ctx.user.id
+    fy.approved_requirements = {"settings": req, "relaxed": ["APPROVAL_DOCUMENT"] if relaxed else []}
     db.flush()
     audit.record(db, ctx, "FISCAL_YEAR_APPROVED", "fiscal_year", fy.id, before,
                  {**snapshot(fy), "locked_budget_ids": locked_ids})
@@ -235,8 +275,11 @@ def _fy_allocation_query(fy: FiscalYear):
 
 
 def closure_check(db: Session, fy: FiscalYear) -> dict:
-    """BR-013 blockers and BR-014 warnings."""
+    """BR-013 blockers and BR-014 warnings. 2.7.0 (#673, BR-REQDOC-002): a check the organization doesn't require is
+    a warning marked not_required."""
     blockers, warnings = [], []
+    relaxed: list[dict] = []
+    req = required_docs.get(db, fy.workspace_id)
     if fy.status == "CLOSED":
         return {"can_close": False, "blockers": [{"code": "ALREADY_CLOSED", "message": "Fiscal Year is closed."}],
                 "warnings": []}
@@ -251,9 +294,15 @@ def closure_check(db: Session, fy: FiscalYear) -> dict:
     active = [(a, t) for a, t in rows if t.status == "ACTIVE"]
     uncleared = sorted({t.id for a, t in active if t.clear_date is None})
     if uncleared:
-        blockers.append({"code": "UNCLEARED_TRANSACTIONS",
-                         "message": f"{len(uncleared)} applicable transaction(s) are uncleared.",
-                         "transaction_ids": uncleared})
+        if req["require_cleared_to_close"]:
+            blockers.append({"code": "UNCLEARED_TRANSACTIONS",
+                             "message": f"{len(uncleared)} applicable transaction(s) are uncleared.",
+                             "transaction_ids": uncleared})
+        else:   # 2.7.0 (#673, BR-REQDOC-002)
+            relaxed.append({"code": "UNCLEARED_TRANSACTIONS", "not_required": True, "transaction_ids": uncleared,
+                            "message": f"{len(uncleared)} applicable transaction(s) are uncleared: clearing is not "
+                                       "required to close by this organization's settings. Their clear date can "
+                                       "still be set after closing."})
     pending = db.scalars(
         select(FiscalYearReview).join(TransactionAllocation, TransactionAllocation.id == FiscalYearReview.transaction_allocation_id)
         .join(RegisterTransaction, RegisterTransaction.id == TransactionAllocation.transaction_id)
@@ -285,14 +334,23 @@ def closure_check(db: Session, fy: FiscalYear) -> dict:
                          "ids": invalid})
     docs = fy_document_counts(db, fy)  # v1.3 CR-007
     if not docs.get("AUDIT_SIGNOFF"):
-        blockers.append({"code": "NO_AUDIT_SIGNOFF",
-                         "message": "An Audit Signoff document is required to close the Fiscal Year."})
+        if req["require_audit_signoff"]:
+            blockers.append({"code": "NO_AUDIT_SIGNOFF",
+                             "message": "An Audit Signoff document is required to close the Fiscal Year."})
+        else:   # 2.7.0 (#673, BR-REQDOC-002)
+            relaxed.append({"code": "NO_AUDIT_SIGNOFF", "not_required": True,
+                            "message": "No Audit Signoff document is attached: not required by this organization's "
+                                       "settings."})
     approval_warning = None
     if not docs.get("APPROVAL"):
         if fy.approval_no_attachment:
             approval_warning = {"code": "APPROVAL_NO_ATTACHMENT", "message": "No budget approval document: the Fiscal "
                                 "Year is marked as having no approval document" + (f" ({fy.approval_no_attachment_reason})."
                                                                                    if fy.approval_no_attachment_reason else ".")}
+        elif not req["require_approval_document"]:   # 2.7.0 (#673, BR-REQDOC-002)
+            relaxed.append({"code": "APPROVAL_DOCUMENT_MISSING", "not_required": True,
+                            "message": "No budget approval document is attached: not required by this "
+                                       "organization's settings."})
         else:
             blockers.append({"code": "APPROVAL_DOCUMENT_MISSING",
                              "message": "The budget approval document is missing. Attach it (or mark that the "
@@ -325,6 +383,7 @@ def closure_check(db: Session, fy: FiscalYear) -> dict:
                          "transaction_ids": voided_ids})
     if approval_warning:
         warnings.append(approval_warning)
+    warnings[:0] = relaxed           # 2.7.0 (#673): the relaxed checks first, so they are read
     from .checks import closure_warning as check_warning  # v1.3 CR-012: warning only
     cw = check_warning(db, fy)
     if cw:
@@ -333,6 +392,21 @@ def closure_check(db: Session, fy: FiscalYear) -> dict:
     from .documentation import closure_warnings as doc_warnings
     warnings.extend(doc_warnings(db, fy))
     return {"can_close": not blockers, "blockers": blockers, "warnings": warnings}
+
+
+RELAXED_CODES = {"UNCLEARED_TRANSACTIONS": "UNCLEARED_TRANSACTIONS", "NO_AUDIT_SIGNOFF": "AUDIT_SIGNOFF",
+                 "APPROVAL_DOCUMENT_MISSING": "APPROVAL_DOCUMENT"}
+
+
+def closed_record(db: Session, fy: FiscalYear, check: dict) -> dict:
+    """The settings at closing, what was relaxed, and the transactions still uncleared (BR-REQDOC-003/004)."""
+    rec = {"settings": required_docs.get(db, fy.workspace_id), "relaxed": [], "uncleared_transaction_ids": []}
+    for w in check["warnings"]:
+        if w.get("not_required") and w["code"] in RELAXED_CODES:
+            rec["relaxed"].append(RELAXED_CODES[w["code"]])
+            if w["code"] == "UNCLEARED_TRANSACTIONS":
+                rec["uncleared_transaction_ids"] = list(w["transaction_ids"])
+    return rec
 
 
 def close(db: Session, ctx, fy: FiscalYear, confirm_reviewed: bool) -> FiscalYear:
@@ -349,6 +423,7 @@ def close(db: Session, ctx, fy: FiscalYear, confirm_reviewed: bool) -> FiscalYea
     fy.status = "CLOSED"
     fy.closed_at = utcnow()
     fy.closed_by_user_id = ctx.user.id
+    fy.closed_requirements = closed_record(db, fy, check)   # 2.7.0 (#673, BR-REQDOC-003)
     db.flush()
     audit.record(db, ctx, "FISCAL_YEAR_CLOSED", "fiscal_year", fy.id, before,
                  {**snapshot(fy), "acknowledged_warnings": [w["code"] for w in check["warnings"]]})

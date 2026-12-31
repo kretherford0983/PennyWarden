@@ -2,7 +2,138 @@
 
 Versions are `Breaking.Major.Minor` from 1.6.0 (docs/branching.md).
 
-## 2.6.2 — unreleased
+## 2.7.0 — unreleased
+The monthly dependency update, React 19 and TypeScript 7, Required documentation settings, and reminder
+improvements: more repeat patterns, web links, editing after resolving, attachments when resolving, and a repeating
+reminder's budget link following into the next Fiscal Year.
+
+### Setup
+- **The first start is now a few short steps, one topic each** (#683), so each choice gets read: Welcome (or restore a
+  backup) → Administrator account (saying who this account is on a computer or a server) → Organization details
+  (address, phone, email, EIN and an optional logo) → Required documentation → Optional modules → Backups (the
+  reminder) → Review. **Nothing is saved until Initialize**, which saves everything together; a choice that can't be
+  saved saves nothing and goes back to its step. **Back** and **Change** fix anything; each step has **Help with this
+  step**, which opens its user guide page. A **Light / Dark** button (Light by default) sets the theme while setting up,
+  and the new Administrator keeps it.
+- The user guide's *The first start* is rewritten step by step, with a picture of each step.
+
+### Website
+- **The README and website pictures are retaken** (#688): `scripts/readme_screenshots.mjs` is brought up to date with
+  the demo's sign-ins and pages, now also takes the Invoices and *What's new* pictures, and reports any picture it
+  can't take. Retaking the pictures is now a step before each feature release (`docs/branching.md`). The private test
+  data set's reminders use the 2.7 repeat patterns and role assignment.
+- **pennywarden.org** has a *What's new* section: the 2.7 reminders, Required documentation and the step-by-step setup,
+  with new pictures from the made-up demo organization, plus what 2.5 and 2.6 added. The demo organization gains a few
+  reminders with the new repeat patterns.
+
+### Reports
+- **The Quarterly / Annual report and presentation show proceeds received for earlier events** (#724): a fair's check that
+  arrives in the next Fiscal Year is listed in the year it arrived, apart from that year's fundraiser figures. An event still
+  waiting for its proceeds says so.
+- **The Quarterly / Annual report no longer counts extra income as "over budget"** (#720). *Expenses over budget* counts only
+  overspent expense budgets, and names sub-budgets that are over.
+- **Budget cheat sheet** (#711): the year's budget IDs and names on one page, to keep beside the register.
+
+### Budgets
+- **Move a budget under another one** (#702). In a Draft year, **Move to another budget…** makes a budget a sub-budget of
+  another. Its amount, transactions, events, reminders and earlier years go with it, and the main budget's amount goes up to
+  match. A sub-budget made by hand can be linked to its earlier separate budget with **Continues**.
+- **The Budget Review keeps a moved budget's history** (#702): its earlier years show on the sub-budget (*as 53 Trap
+  Shoot*). For years when the main budget had no sub-budgets, its amounts show on **Other** (*as 51 Fundraisers*), which is
+  then listed first, and the main budget shows "—".
+- In the Budget Review, *included in …* names a budget as it is in the report's own year, so a renumbered or moved budget can
+  be found on the report (#702).
+- The **History** of an Other shows its earlier years, from when its main budget had no sub-budgets (#702).
+- The **Budget proposal** compares moved budgets with their own last year, in the PDF and the presentation (#702): *50-03 Trap
+  Shoot (as 53 Trap Shoot)*. Last year's amounts of a main budget that had no sub-budgets are on its **Other**.
+- The Budget Review's main budget rows are readable in dark mode (#703).
+- **Rejected budgets no longer clutter the year** (#704). Once a Fiscal Year is approved, its rejected budgets are hidden on
+  the Budgets and Fiscal Year pages; **Show rejected** brings them back with the requested amount and the reason. One with
+  transactions always shows. They aren't copied into a new year.
+- **The Budget Review lists a budget only for the years it was valid** (#704). One rejected in the chosen year shows as
+  *Not in FY2027, last FY2026* if an earlier year had it, and a past year it was rejected in shows "—". The Budget proposal
+  lists it under *Not in FY2027* too.
+- A rejected or inactive budget of a Draft year can be deleted from its row menu (Budget Admin).
+- **Change a Draft budget's ID** (#700). Editing a Draft budget or sub-budget now includes its ID; renumbering a budget
+  renumbers its sub-budgets with it. Transactions, history and the *Continues* link stay with the budget. Approving
+  fixes the ID.
+- **The period report compares a renumbered budget with the one it continues** (#700). Last year's figures were matched by
+  Budget ID only; the *Continues* link now comes first.
+
+### Events & Fundraisers
+- **Print the Cash count sheet without a fundraiser** (#712): choose *Blank (no fundraiser)* to keep spare sheets; the name and
+  date are filled in by hand.
+
+### Required documentation
+- **An organization can choose which documents are required to approve and close a Fiscal Year** (#673). New in
+  System/About → General and on the setup screen: **Budget Approval** — Audit Approval Documentation; **Fiscal Year
+  Closure** — Audit Signoff and Uncleared Transactions. All three are checked by default, which works as before.
+  Unchecking one turns its blocker into a warning, for a small organization with no audit body.
+- A year approved or closed without a requirement records it; the Fiscal Year page, the Close report and the Audit
+  Log say so. The Fiscal Year page's "Required…" notes follow the settings.
+- Unchecking Uncleared Transactions shows a strong warning and needs **ALLOW UNCLEARED** typed to confirm. A transaction
+  left uncleared at closing can still get its Clear/Post Date once (**Set clear date…** in the register); nothing else
+  about it can change.
+- Database: migration `0096_required_documentation`.
+
+### Fiscal Years
+- **Edit a Draft Fiscal Year** (#698). A Budget Manager can correct a Draft year's identifier and dates with **Edit…** on
+  its page. Dates that leave a gap, overlap another year or leave the year's transactions outside it ask for
+  confirmation. Approving still locks the name and dates.
+- **A typed "FY" is dropped** (#698): `FY2027` and `2027` both create **FY2027** (it used to become FYFY2027). A Draft
+  year already named that way can be corrected with **Edit…**.
+
+### Reminders
+- **More ways to repeat an organization reminder** (#642): on a weekday of the month (the first to fourth, or the
+  last — e.g. the fourth Friday), on certain days of the week (e.g. every Monday and Thursday), or on the last day of the
+  month, each every N months or weeks. A repeating reminder can now **end after a number of times**, as well as on a
+  date. **Weekdays only** moves a reminder that falls on a Saturday or Sunday to the Friday before (that one only; it
+  shows the same number of days ahead). The reminder says its pattern in words. Database: migration
+  `0097_reminder_repeat_patterns`.
+- **A repeating reminder's budget or Fiscal Year link follows the years** (#626). Each new occurrence links to the
+  budget that continues the linked one in the occurrence's Fiscal Year (Historic Budget Traceability), even when it was
+  renumbered or renamed, and a Fiscal Year link moves to that year. If that year isn't created yet, the link moves when
+  it is; if no budget in it continues the linked one, the reminder shows a warning until one does. Each move is in the
+  audit log.
+- **Web links in reminders** (#625). Web addresses typed in a reminder's details, steps or resolution note are
+  clickable, and a reminder can have a **Links** list (a label and a web address each, up to 10). Only https:// and
+  http:// addresses are linked; links open in a new tab. Web links sit beside the existing link to a Fiscal Year,
+  budget or account, and repeating reminders copy them to the next occurrence.
+- **Fill in a reminder after it's shown** (#627). A Due or resolved reminder's details, link and web links can be
+  changed (**⋯ → Edit details and links…**); its title, dates and repeat still can't. On a repeating reminder, what's
+  added while Due carries to the next occurrence; a change after resolving isn't copied, and the dialog says so.
+- **The Dashboard's reminders have the same ⋯ actions as All reminders**: edit details and links, add or edit steps,
+  resolve (#627).
+- **Attachments when resolving a reminder** (#628): the filed form, a confirmation, a receipt (PDF, JPG or PNG, 5 MB
+  each), in the Resolve dialog or added later. Kept with the reminder only: not in any report and not copied to the
+  next occurrence.
+- **See reminders coming up** (#641). Under **My account → Reminders**, choose how many months ahead (1–12) to show
+  reminders that aren't Due yet: they appear on a new **Upcoming** tab. The tab for further-out reminders is now called
+  **Scheduled**. Off (the default) hides Upcoming. Register Users see organization reminders in their own Upcoming
+  window, read-only; Budget Users and Auditors now also see resolved organization reminders. Editing still depends on
+  the role, not the tab.
+- **Resolved reminders by date** (#644): the Resolved tab shows the last 3 months, and **Resolved in** switches to the
+  last 6 or 9 months, a Fiscal Year (this, last, the year before) or All.
+- **A reminder for one role** (#643). Budget Managers can set *Who it's for* on an organization reminder: Everyone or one
+  role. It's then Due, in the bell and on the Dashboard only for that role, and that role resolves it — Budget Users
+  and Auditors included, for reminders assigned to them. Budget Managers find the others under **Show → Assigned to
+  others**; Auditors see every resolved organization reminder.
+
+### Demo
+- **A demo reset that fails now says so** on the page instead of reloading as if it had worked (#243). The end-to-end
+  test of the demo now waits for the reset to finish and reports the demo server's log if signing in fails.
+
+### Dependencies
+- **Web page:** React 18.3.1 → 19.3.1, React DOM 18.3.1 → 19.3.1 (#598). `THIRD-PARTY-NOTICES.txt` is
+  regenerated.
+- **Server:** FastAPI 0.165.1 → 0.168.5, Starlette 1.10.0 → 1.11.2, Uvicorn 0.55.0 → 0.58.0, python-multipart
+  0.0.34 → 0.0.37, pypdf 7.3.1 → 7.4.2, pypdfium2 5.15.2 → 5.16.0, ReportLab 5.1.3 → 5.2.0, XlsxWriter 3.3.5 → 3.3.7,
+  google-re2 1.1.20251105 → 1.1.20261208, PyOTP 2.12.4 → 2.12.5.
+- **Build tools** (not shipped): TypeScript 5.9.3 → 7.1.2, @types/react 18.3.12 → 19.3.4, @types/react-dom 18.3.1 →
+  19.3.0, Vite 8.4.1 → 8.4.6, @vitejs/plugin-react 6.3.1 → 6.4.0, Playwright 1.65.2 → 1.66.1, pytest-xdist 3.8.0 →
+  3.9.0.
+
+## 2.6.2 — 2026-12-28
 A security hotfix: es-toolkit 1.54.0.
 
 ### Security

@@ -7,7 +7,7 @@ import datetime as dt
 import re
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, field_validator
 
 Str = lambda n: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=n)]  # noqa: E731
 OptStr = lambda n: Annotated[str | None, StringConstraints(strip_whitespace=True, max_length=n)]  # noqa: E731
@@ -52,6 +52,13 @@ class InitializeIn(In):
     admin_email: Email
     password: Annotated[str, StringConstraints(min_length=1, max_length=256)]
     password_confirmation: Annotated[str, StringConstraints(min_length=1, max_length=256)]
+    required_documentation: "RequiredDocsIn | None" = None   # 2.7.0 (#673): the setup screens' choices
+    # 2.7.0 (#683): the staged setup's other choices, all saved by this one request (nothing before it)
+    organization: "InitOrganizationIn | None" = None
+    modules: "ModulesIn | None" = None
+    backup_warning_days: int | None = Field(None, ge=0, le=365)
+    admin_theme: Literal["light", "dark"] = "light"    # 2.7.0: the setup screens' Light/Dark button; the Administrator's theme
+    logo_png_base64: Annotated[str, StringConstraints(max_length=2_900_000)] | None = None   # PNG or JPEG, at most 2 MB
 
     @field_validator("admin_username")
     @classmethod
@@ -100,6 +107,7 @@ class PreferencesIn(In):
     name_order: Literal["FIRST_LAST", "LAST_FIRST"] | None = None
     # 2.2.0 (#351): Fundraiser series years, newest first ("desc", the default) or oldest first
     fundraiser_series_sort: Literal["desc", "asc"] | None = None
+    reminder_soon_months: int | None = Field(None, ge=0, le=12)   # 2.7.0 (#641): 0 = off
 
 
 Domain = Literal["ADMINISTRATOR", "FINANCIAL", "AUDITOR", "COMBINED"]  # 1.9.0 (#54): COMBINED on local installs
@@ -159,7 +167,19 @@ class PasswordResetIn(In):
 
 
 # ------------------------------------------------------------------ fiscal years
-FY_IDENTIFIER = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Za-z0-9-]{1,20}$")]
+def _drop_fy_prefix(v):
+    """2.7.0 (#698, BR-FY-EDIT-001): PennyWarden adds FY itself, so a typed one ("FY2027", "fy 2027", "FY-2027") is
+    dropped before the identifier is checked."""
+    if not isinstance(v, str):
+        return v
+    out = re.sub(r"^\s*(?:FY[\s-]*)+", "", v, flags=re.IGNORECASE)
+    if v.strip() and not out.strip():
+        raise ValueError("Enter the year after FY, for example 2027.")
+    return out
+
+
+FY_IDENTIFIER = Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Za-z0-9-]{1,20}$"),
+                          BeforeValidator(_drop_fy_prefix)]
 
 
 class FiscalYearCreateIn(In):
@@ -176,6 +196,10 @@ class FiscalYearUpdateIn(In):
     start_date: OptDate = None
     end_date: OptDate = None
     confirmations: Confirmations = []
+
+
+class FiscalYearContinuityIn(FiscalYearUpdateIn):
+    fiscal_year_id: int | None = None         # 2.7.0 (#698): the year being edited, left out of the check
 
 
 class FiscalYearApproveIn(In):
@@ -222,11 +246,18 @@ class BudgetCreateIn(In):
 
 
 class BudgetUpdateIn(In):
+    code: BudgetCode | None = None          # 2.7.0 (#700): Draft budgets only
     name: Str(120) | None = None
     amount: Amount | None = None
     notes: OptStr(4000) = None
     continues_budget_id: int | None = None  # 1.8.0 (#89): send null to remove the link
     continues_former_budget_id: int | None = None  # 2.2.0 (#381): a budget from before PennyWarden instead
+
+
+class BudgetMoveIn(In):
+    """2.7.0 (#702): the budget it becomes a sub-budget of, and its sub-budget code there."""
+    parent_budget_id: int
+    code: BudgetCode
 
 
 class ReasonIn(In):
@@ -852,6 +883,28 @@ class ModulesIn(In):
     invoices: bool | None = None    # 2.4.0 (#251): Invoices
 
 
+class InitOrganizationIn(In):
+    """2.7.0 (#683): the setup's Organization details (the name is workspace_name). As System/About -> General."""
+    address_line1: OptStr(200) = None
+    address_line2: OptStr(200) = None
+    city: OptStr(100) = None
+    state_region: OptStr(100) = None
+    postal_code: OptStr(20) = None
+    country: OptStr(100) = None
+    phone: OptStr(40) = None
+    email: OptStr(254) = None
+    ein: OptStr(10) = None
+
+
+class RequiredDocsIn(In):
+    """2.7.0 (#673): Required documentation (None = unchanged). confirm_text: ALLOW UNCLEARED, needed to turn
+    require_cleared_to_close off (BR-REQDOC-006)."""
+    require_approval_document: bool | None = None
+    require_audit_signoff: bool | None = None
+    require_cleared_to_close: bool | None = None
+    confirm_text: Annotated[str, StringConstraints(max_length=64)] | None = None
+
+
 # ------------------------------------------------------------------ v1.6.1 CR-034 fundraiser management
 class FundraiserBucketIn(In):
     name: Str(80)
@@ -931,6 +984,11 @@ class ReminderTickIn(In):
     note: OptStr(500) = None       # kept as the resolution note when this tick resolves the reminder
 
 
+class ReminderWebLinkIn(In):                   # 2.7.0 (#625): one entry of a reminder's Links list
+    label: Str(80)
+    url: Str(2000)
+
+
 class ReminderIn(In):
     scope: Literal["PERSONAL", "ORGANIZATION"] = "PERSONAL"
     title: Str(200)
@@ -941,10 +999,25 @@ class ReminderIn(In):
     link_id: int | None = None
     # 1.6.7: organization reminders can repeat
     repeat_every: int | None = Field(None, ge=1, le=365)
-    repeat_unit: Literal["DAY", "WEEK", "MONTH", "YEAR"] | None = None
+    repeat_unit: Literal["DAY", "WEEK", "MONTH", "YEAR", "NTH_WEEKDAY", "WEEKDAYS", "MONTH_END"] | None = None
+    # 2.7.0 (#642): the new patterns
+    repeat_nth: Literal[1, 2, 3, 4, -1] | None = None          # NTH_WEEKDAY: first..fourth, -1 = last
+    repeat_weekdays: list[Literal[0, 1, 2, 3, 4, 5, 6]] | None = None   # Monday = 0 ... Sunday = 6
+    repeat_count: int | None = Field(None, ge=1, le=999)        # end after N occurrences
+    repeat_weekdays_only: bool = False
     repeat_until: Date | None = None
     tasks: list[ReminderTaskIn] | None = Field(None, max_length=25)   # 2.4.0 (#551): the steps; None = leave as is
     objective: ReminderObjectiveIn | None = None                       # 2.4.0 (#551): None = leave as is
+    web_links: list[ReminderWebLinkIn] | None = Field(None, max_length=10)   # 2.7.0 (#625): None = leave as is
+    # 2.7.0 (#643): one role or Everyone (None); organization reminders, set by Budget Managers
+    assigned_role: Literal["BUDGET_MANAGER", "REGISTER_USER", "BUDGET_USER", "AUDITOR"] | None = None
+
+
+class ReminderDetailsIn(In):                   # 2.7.0 (#627): the optional fields, editable while Due and after resolving
+    details: OptStr(2000) = None
+    link_type: Literal["FISCAL_YEAR", "BUDGET", "BANK_ACCOUNT"] | None = None
+    link_id: int | None = None
+    web_links: list[ReminderWebLinkIn] = Field(default_factory=list, max_length=10)
 
 
 class ReminderResolveIn(In):

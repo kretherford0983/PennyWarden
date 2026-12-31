@@ -32,6 +32,7 @@ def _swap(app, action, after=None) -> None:
     if app.state.jobs.running() or app.state.maintenance:
         raise AppError(409, "JOB_RUNNING", "A backup or restore is running; try again in a moment.")
     app.state.maintenance = "restore"
+    app.state.demo_swap_failed = False     # 2.7.0: reported by /api/system/status if the swap fails
     threading.Thread(target=_run_swap, args=(app, action, after), name="pennywarden-demo", daemon=True).start()
 
 
@@ -50,6 +51,7 @@ def _run_swap(app, action, after) -> None:
             after(app)
     except Exception:   # pragma: no cover - logged; the next start resets the demo again
         log.exception("demo reset/remove failed")
+        app.state.demo_swap_failed = True   # 2.7.0: the page says so instead of reloading as if it had worked
     finally:
         app.state.maintenance = None
 

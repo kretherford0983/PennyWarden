@@ -59,7 +59,8 @@ def test_organization_reminders_roles(env, base):
         assert c.post(f"/api/reminders/{due['id']}/resolve", {}).status_code == 403
         assert c.get("/api/reminders").json()[0]["can_resolve"] is False
     assert env.ru.post(f"/api/reminders/{due['id']}/resolve", {"note": "Filed"}).status_code == 200
-    assert titles(env.bu) == [] and titles(env.bu, "resolved") == []       # cleared -> gone for read-only users
+    # cleared -> gone from Due; 2.7.0 (#641 decision 8): read-only users see it under Resolved
+    assert titles(env.bu) == [] and titles(env.bu, "resolved") == ["File annual return"]
     assert titles(env.ru, "resolved") == ["File annual return"] == titles(env.bm, "resolved")
     assert env.bm.post(f"/api/reminders/{due['id']}/reopen").status_code == 200
     assert titles(env.auditor) == ["File annual return"]

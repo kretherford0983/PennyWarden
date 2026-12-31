@@ -21,7 +21,7 @@
         {
           "id": "first-start",
           "title": "The first start",
-          "summary": "Setting up a new installation with the Initialization Wizard."
+          "summary": "Setting up a new installation, step by step in the Initialization Wizard."
         },
         {
           "id": "sign-in",
@@ -513,6 +513,11 @@
           "id": "optional-modules",
           "title": "Optional modules",
           "summary": "Administrators: turning modules on and off."
+        },
+        {
+          "id": "required-documentation",
+          "title": "Required documentation",
+          "summary": "Administrators: what must be in place to approve or close a Fiscal Year."
         },
         {
           "id": "organization-logos",

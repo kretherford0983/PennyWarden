@@ -1,5 +1,5 @@
 // v1.2 CR-002: reporting interface. 2.3.0 (#375): catalog home, a page per report, one registry.
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useState, type JSX } from "react";
 import { api, money, qs, todayIso } from "../api";
 import { EntityPicker, ErrorBox, Field, Loading } from "../components";
 import { NotAuthorized, useMe } from "../App";
@@ -83,6 +83,7 @@ const BODIES: Record<string, (p: BodyProps) => JSX.Element> = {
   "budget-review": (p) => <BudgetReview fys={p.fys} initial={p.initial} onRun={p.onRun} />,
   "planning-sheet": (p) => <PlanningSheetReport {...p} />,
   "budget-proposal": (p) => <BudgetProposalReport {...p} />,     // 2.5.0 (#590)
+  "budget-cheat-sheet": (p) => <BudgetCheatSheet {...p} />,
   "count-sheet": (p) => <CountSheetReport {...p} />,
   ...Object.fromEntries(["inv-open", "inv-aging", "inv-statement", "inv-sales-tax", "inv-register", "inv-sales", "inv-activity"]
     .map((rid) => [rid, (p: BodyProps) => <InvoiceReport rid={rid} {...p} />])),     // 2.4.0 (#255)
@@ -488,6 +489,29 @@ function PeriodReport({ fys, initial, onRun, actions }: BodyProps) {
 
 /** 2.5.0 (#590): the Budget proposal - a Draft (Proposed) or Approved Fiscal Year's budgets beside the previous year's
  * budget and actual (projected while that year runs) and the change, as a PDF and a presentation. Budget Managers only. */
+/** 2.7.0 (#711): the budget IDs and names of a year on one page. */
+function BudgetCheatSheet({ fys, initial, onRun, actions }: BodyProps) {
+  const open = fys.filter((y) => y.status !== "CLOSED");
+  const [fy, setFy] = useState(String(initial.fiscal_year_id || currentFy(open)?.id || ""));
+  const year = open.find((y) => String(y.id) === fy);
+  const url = (download: boolean) => (year ? `/api/reports/budget-cheat-sheet${qs({ fiscal_year_id: year.id, download: download || null })}` : null);
+  return (
+    <>
+      <p>The budgets you can choose in the Register, with their IDs and names and no amounts. A budget with sub-budgets is listed as its sub-budgets, with Other last. Rejected and inactive budgets are left out.</p>
+      {open.length === 0 ? <p className="hint">Every Fiscal Year is closed.</p> : (
+        <div className="report-options">
+          <Field label="Fiscal Year">
+            <select aria-label="Cheat sheet Fiscal Year" value={fy} onChange={(e) => setFy(e.target.value)}>
+              {open.map((y) => <option key={y.id} value={y.id}>{y.label || y.display_name}</option>)}
+            </select>
+          </Field>
+        </div>
+      )}
+      {actions({ open: url(false), download: url(true), onRun: () => onRun({ fiscal_year_id: fy }, year?.display_name || "") })}
+    </>
+  );
+}
+
 function BudgetProposalReport({ fys, initial, onRun, actions }: BodyProps) {
   const open = fys.filter((y) => y.status !== "CLOSED");
   const today = todayIso();

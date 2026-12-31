@@ -44,6 +44,7 @@ def status(request: Request, response: Response, db: Session = Depends(get_db)):
             "mode": s.mode, "insecure_transport_warning": request.app.state.insecure_transport_warning,
             "testing_mode": bool(getattr(request.app.state, "testing_mode", False)),   # 2.2.0 (#231): the banner
             "demo": bool(getattr(request.app.state, "demo", False)),   # 2.2.0 (#243): the demo banner
+            "demo_reset_failed": bool(getattr(request.app.state, "demo_swap_failed", False)),   # 2.7.0 (#243)
             **legal_payload()}
 
 
@@ -64,7 +65,13 @@ def initialize(body: InitializeIn, request: Request, response: Response, db: Ses
         try:
             admin = bootstrap.initialize(db, settings, ctx, workspace_name=body.workspace_name,
                                          username=body.admin_username, email=body.admin_email, password=body.password,
-                                         first_name=first, last_name=last)
+                                         first_name=first, last_name=last,
+                                         required=(body.required_documentation.model_dump(exclude={"confirm_text"})
+                                                   if body.required_documentation else None),
+                                         confirm_text=(body.required_documentation.confirm_text
+                                                       if body.required_documentation else None),
+                                         theme=body.admin_theme)
+            bootstrap.apply_setup(db, ctx, body)        # 2.7.0 (#683): organization, modules, backups, logo
             # v1.4.1 CR-018: in server mode the first Administrator sets up MFA before using the application
             # 1.8.0 (#113): ... and chooses the security questions (after MFA when it is required)
             token, sess = auth_svc.create_session(db, settings, admin, "ENROLL" if mfa_required(settings) else "QUESTIONS",

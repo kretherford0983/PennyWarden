@@ -542,6 +542,33 @@ def default_selection(db: Session, ctx, fy: FiscalYear) -> list[int]:
             if fundraiser_year(db, f) == y]
 
 
+def late_proceeds(db: Session, ws_id: int, fy: FiscalYear, start: dt.date | None = None,
+                  end: dt.date | None = None) -> tuple[list[dict], int]:
+    """2.5.0 (#588): the proceeds received in a Fiscal Year (or between two dates of it) for events of earlier years,
+    and their total in cents. Shared by the Fiscal Year fundraising report and the Quarterly / Annual report (#724)."""
+    year = fy_year(fy)
+    late, total = [], 0
+    for f in db.scalars(select(Fundraiser).where(Fundraiser.workspace_id == ws_id, Fundraiser.archived_at.is_(None))):
+        if start and f.end_date >= fy.start_date:      # the Quarterly / Annual report goes by the end date: a row there
+            continue
+        if fundraiser_year(db, f) >= year or fy.id not in fsvc.proceeds_fy_ids(db, f):
+            continue
+        rows, _sk = fsvc._lines(db, f)
+        for r in rows:
+            day = r["t"].transaction_date
+            if not r["proceeds_link"] or r["fiscal_year_id"] != fy.id or r["excluded"] \
+                    or (start and day < start) or (end and day > end):
+                continue
+            ent = r["a"].entity or r["t"].parent_entity
+            total += r["eff"]
+            late.append({"event_id": f.id, "event": f.name, "event_year": fundraiser_year(db, f),
+                         "event_type": f.event_type or "FUNDRAISER", "date": day.isoformat(),
+                         "entity": ent.display_name if ent else None, "amount": fmt(r["eff"]),
+                         "_t": r["t"].id})
+    late.sort(key=lambda x: (x["date"], x["event"], x.pop("_t")))
+    return late, total
+
+
 def fy_report(db: Session, ctx, fy: FiscalYear, ids: list[int], *, years: int = 5, targeted: bool = False,
               avg_years: int = 5, notes: str | None = None) -> dict:
     from .fundraiser_summary import report_status, summary
@@ -720,20 +747,7 @@ def fy_report(db: Session, ctx, fy: FiscalYear, ids: list[int], *, years: int = 
                        "income": t["net_revenue"], "expenses": t["expenses"], "net": t["net_proceeds"]})
     # 2.5.0 (#588): proceeds received in this Fiscal Year for events of earlier years (cash basis: received here, but
     # counted in the event's own year above and in its history)
-    late, late_total = [], 0
-    for f in db.scalars(select(Fundraiser).where(Fundraiser.workspace_id == ctx.workspace_id,
-                                                 Fundraiser.archived_at.is_(None))):
-        if fundraiser_year(db, f) >= Y or fy.id not in fsvc.proceeds_fy_ids(db, f):
-            continue
-        rows_f, _sk = fsvc._lines(db, f)
-        got = [r for r in rows_f if r["proceeds_link"] and r["fiscal_year_id"] == fy.id and not r["excluded"]]
-        for r in sorted(got, key=lambda r: (r["t"].transaction_date, r["t"].id)):
-            ent = r["a"].entity or r["t"].parent_entity
-            late_total += r["eff"]
-            late.append({"event_id": f.id, "event": f.name, "event_year": fundraiser_year(db, f),
-                         "event_type": f.event_type or "FUNDRAISER", "date": r["t"].transaction_date.isoformat(),
-                         "entity": ent.display_name if ent else None, "amount": fmt(r["eff"])})
-    late.sort(key=lambda x: (x["date"], x["event"]))
+    late, late_total = late_proceeds(db, ctx.workspace_id, fy)
     pending = [{"name": f.name, "text": fsvc.proceeds_state(db, f)["text"]}
                for f in sorted([*selected, *selected_events], key=lambda x: (x.start_date, x.name)) if fsvc.awaiting(f)]
     if pending:

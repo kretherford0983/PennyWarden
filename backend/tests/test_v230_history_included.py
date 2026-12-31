@@ -72,7 +72,7 @@ def test_mark_a_year_before_pennywarden(env, base):
     labels = [y["display_name"] for y in rep["years"]]
     k = _row(rep, kiw["id"])
     i25, i24 = labels.index("FY2025"), labels.index("FY2024")
-    assert k["history"][i25] is None and k["history_notes"][i25] == "included in 102 Fundraisers → 1000-00 Other"
+    assert k["history"][i25] is None and k["history_notes"][i25] == "included in 1000-00 Other"      # 2.7.0: its name in the report
     assert k["history_notes"][i24] is None                              # unmarked: "—"
     assert k["average"] is None                                         # no figures: not counted in Avg
     assert k["history_note"] is None
@@ -84,10 +84,10 @@ def test_mark_a_year_before_pennywarden(env, base):
     assert [(x["fiscal_year_label"], x["included_in"], x["note"], x["counted"]) for x in v["inclusions"]] == [
         ("FY2025", "102 Fundraisers → 1000-00 Other", "Kiwanis night", True)]
     # CSV and PDF print the text
-    assert "included in 102 Fundraisers → 1000-00 Other" in _review(env, base["fy"]["id"], format="csv").text
+    assert "included in 1000-00 Other" in _review(env, base["fy"]["id"], format="csv").text
     pdf = _review(env, base["fy"]["id"], format="pdf")
     text = "".join(p.extract_text() for p in PdfReader(io.BytesIO(pdf.content)).pages)
-    assert "included in 102 Fundraisers, now 1000-00 Other" in " ".join(text.split())   # no arrow glyph in the PDF font
+    assert "included in 1000-00 Other" in " ".join(text.split())
     a = _audit(env, "BUDGET_HISTORY_INCLUSION_MARKED")
     assert a and a[0]["after"]["marked_on_budget_id"] == kiw["id"]
 

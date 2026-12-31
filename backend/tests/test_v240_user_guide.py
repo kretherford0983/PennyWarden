@@ -108,8 +108,9 @@ def test_ac_doc_screenshots_are_synthetic_and_reproducible():
     """AC-DOC-007: the pictures come from the made-up demo organization via the docs scripts (never real data)."""
     shots = (ROOT / "scripts" / "docs_screenshots.mjs").read_text("utf-8")
     assert "docs/guide/img" in shots.replace('"docs", "guide", "img"', "docs/guide/img")
+    shots += (ROOT / "scripts" / "docs_setup_screenshots.mjs").read_text("utf-8")   # 2.7.0 (#683): the setup steps
     for name in re.findall(r"\(\.\./img/([a-z0-9-]+)\.png\)", "\n".join(p.read_text("utf-8") for _, _, p in _pages())):
-        assert f'"{name}"' in shots, f"{name}.png is not made by scripts/docs_screenshots.mjs"
+        assert f'"{name}"' in shots, f"{name}.png is not made by scripts/docs_screenshots.mjs or docs_setup_screenshots.mjs"
     assert "Riverside Band Boosters" in (ROOT / "scripts" / "demo_data.py").read_text("utf-8")
 
 

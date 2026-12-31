@@ -1,5 +1,5 @@
 :root {
-  --bg: #f6f7f9; --surface: #ffffff; --surface-2: #f0f2f5; --text: #1b1f24; --muted: #5b6573; --border: #d6dbe1;
+  --bg: #f6f7f9; --surface: #ffffff; --surface-2: #f0f2f5; --surface-3: #e8ecf1; --text: #1b1f24; --muted: #5b6573; --border: #d6dbe1;
   --primary: #1f5fbf; --primary-text: #ffffff; --danger: #b3261e; --link: #1a56b0;
   --green-bg: #e3f4e6; --yellow-bg: #fff6d6; --red-bg: #fde4e2; --grey-bg: #eceff2;
   --green-fg: #1d6b2c; --yellow-fg: #7a5a00; --red-fg: #9b1c14;
@@ -10,7 +10,7 @@
   color-scheme: light;
 }
 [data-theme="dark"] {
-  --bg: #12161b; --surface: #1b2128; --surface-2: #232b34; --text: #e6eaef; --muted: #9aa6b4; --border: #36414d;
+  --bg: #12161b; --surface: #1b2128; --surface-2: #232b34; --surface-3: #2f3a46; --text: #e6eaef; --muted: #9aa6b4; --border: #36414d;
   --primary: #4d8ff0; --primary-text: #0b1220; --danger: #f07a70; --link: #8ab8ff;
   --green-bg: #173322; --yellow-bg: #3a3212; --red-bg: #3d1a18; --grey-bg: #2a3038;
   --green-fg: #8fe0a2; --yellow-fg: #f2d06b; --red-fg: #ff9d94;
@@ -659,7 +659,7 @@ button.small, label.button { display: inline-flex; align-items: center; justify-
 .budget-prep .cmp { white-space: nowrap; line-height: 1.35; }
 /* 2.1.0 (#283): Budget Review, a block per budget (heading, then Budgeted / Actual / Difference rows) */
 .budget-review tr.budget-head th { text-align: left; font-weight: 600; background: var(--surface-2, #f6f8fa); border-top: 1px solid var(--border, #c3cad3); }
-.budget-review tr.budget-head.parent-row th { background: var(--surface-3, #e8ecf1); }
+.budget-review tr.budget-head.parent-row th { background: var(--surface-3); color: var(--text); }
 .budget-review tbody th[scope="row"] { font-weight: 400; padding-left: 16px; white-space: nowrap; }
 .budget-review td.num { white-space: nowrap; }
 .budget-review .small { font-size: 0.8em; }
@@ -875,3 +875,14 @@ ol.column-order label { margin: 0; }
 .help-results li { margin: 0 0 10px; }
 .help-img { display: block; max-width: 100%; height: auto; border: 1px solid var(--border); border-radius: 6px; margin: 10px 0; }
 .help-prevnext { display: flex; justify-content: space-between; gap: 12px; margin-top: 28px; padding-top: 12px; border-top: 1px solid var(--border); }
+/* 2.7.0 (#625): a reminder's Links list and its editor */
+.reminder-web-links { margin: 2px 0; }
+.web-links-editor .row.fields { align-items: flex-end; }
+.web-links-editor .row.fields > button { margin-bottom: 8px; }
+/* 2.7.0 (#628): a resolved reminder's attachments */
+.reminder-attachments { margin: 2px 0; }
+button.link-button { background: none; border: 0; padding: 0 4px; min-height: 0; height: auto; color: var(--muted, inherit); cursor: pointer; }
+/* 2.7.0 (#683): the setup stages */
+ol.setup-steps { display: flex; flex-wrap: wrap; gap: 4px 14px; list-style: none; padding: 0; margin: 0 0 10px; font-size: .85em; color: var(--muted, #6a737d); }
+ol.setup-steps li.done { color: inherit; }
+ol.setup-steps li.current { font-weight: 600; color: var(--text, inherit); text-decoration: underline; text-underline-offset: 3px; }

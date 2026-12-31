@@ -7,11 +7,21 @@
 | **Budget Review** | Each budget's budgeted, actual and difference over the years, with average, projection and next year's budget. |
 | **Planning Sheet** | The budget planning meeting form (see [Planning the next year](../fiscal-years/planning-sheet.md)). |
 | **Budget proposal** | A Draft or Approved year's budgets beside last year's budget and actual, with the change, as a PDF or a presentation for approval (see [Presenting the budget](../fiscal-years/budget-proposal.md)). |
+| **Budget cheat sheet** | The budget IDs and names you can choose in the Register, on one page and without amounts, for a Draft or Approved year. |
 | **Entity activity** | What each entity paid or received in a period. |
 | **Fundraiser detail (audit)** and the **Fiscal Year fundraising report** | See [Event reports](../events/event-reports.md). |
 | **Sales by product & category** and **Sales overview** | Invoice sales for the board, as a PDF or a presentation. See [Invoice reports](../invoices/invoice-reports.md#reports-for-the-board-and-members). |
 | **Invoice reports** | See [Invoice reports](../invoices/invoice-reports.md). |
 | **Restore re-entry reports** | After a restore: what was entered after the backup, to enter again. |
+
+## How "Expenses over budget" is counted
+
+The highlight in the Quarterly / Annual report counts the **expense** budgets that have spent more than their budgeted
+amount so far this year.
+
+- A budget with sub-budgets counts **once**, by its own total. A sub-budget that is over is named under the count, even when
+  its main budget is within budget; when there are several, their number is shown and the notes list them.
+- Income budgets aren't counted: income above budget is good news.
 
 ## Table of contents in the Audit and Close reports
 

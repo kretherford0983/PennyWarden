@@ -2,6 +2,7 @@
 // objective (the reminder itself, always last: its tick completes the reminder), each
 // task's contact (a fixed entity or whoever holds a position) and app function (a report or a page, by the name users
 // see), and the editor used by the reminder form and by "Edit tasks…" on a shown reminder.
+import { Linkify } from "../linkify";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "../api";
 import { entityName } from "../names";
@@ -201,7 +202,7 @@ export function TaskList({ r, onChanged, collapsed }: { r: any; onChanged?: () =
         <label className="check">
           <input type="checkbox" checked={!!t.done} disabled={busy || !canToggle} onChange={() => toggle(t)}
                  aria-label={t.done ? `Clear completion of ${t.title}` : `Mark ${t.title} completed`} />
-          <span className="task-title">{t.objective ? <b>{t.title}</b> : t.title}</span>
+          <span className="task-title">{t.objective ? <b>{t.title}</b> : <Linkify text={t.title} />}</span>
         </label>
         {t.objective && !t.done ? <span className="muted"> — completes the reminder </span> : null}
         {next && next.id === t.id ? <span className="pill pill-approved" data-testid="task-next">Next</span> : null}

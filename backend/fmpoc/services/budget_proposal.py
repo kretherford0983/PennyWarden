@@ -25,7 +25,8 @@ from sqlalchemy.orm import Session
 from ..errors import validation
 from ..models import Budget, FiscalYear, utcnow
 from ..money import fmt
-from .budget_planning import (_actual_all, _code, _kids, _successor, basis, choices, choosable_ids, pct, project,
+from . import budgets as bsvc
+from .budget_planning import (_actual_all, _code, _kids, _other_of, _successor, basis, choices, choosable_ids, pct, project,
                               structure)
 from .common import active_allocation_totals, fy_brief
 
@@ -102,14 +103,14 @@ def build(db: Session, ctx, fy: FiscalYear, today: dt.date, commentary: str | No
                 continue
             prev_rows.append((key, p, None, r["children"]))
             s = _successor(db, p, fy)
-            if s is not None:
+            if s is not None and s.status not in DROPPED:     # 2.7.0 (#704): rejected this year = dropped
                 succ[s.id] = p.id
             for k in r["children"]:
                 if k.status in DROPPED:
                     continue
                 prev_rows.append((key, k, p, []))
                 sk = _successor(db, k, fy)
-                if sk is not None:
+                if sk is not None and sk.status not in DROPPED:
                     succ[sk.id] = k.id
     prev_vals: dict[int, tuple[int, int]] = {}
     for _k, b, parent, kids in prev_rows:
@@ -119,7 +120,11 @@ def build(db: Session, ctx, fy: FiscalYear, today: dt.date, commentary: str | No
         pid = succ.get(b.id)
         pb, pa = prev_vals.get(pid, (None, None)) if pid else (None, None)
         change = b.amount_cents - pb if pb is not None else None
+        was = db.get(Budget, pid) if pid else None
         return {"id": b.id, "level": level, "code": _code(db, b), "name": b.name, "label": label,
+                # 2.7.0 (#702): a sub-budget that stood on its own last year: "as 53 Trap Shoot"
+                "previous_as": (f"{_code(db, was)} {was.name}" if was is not None and b.parent_budget_id is not None
+                                and was.parent_budget_id is None else None),
                 "status": b.status, "previous_id": pid,
                 "previous_budget": pb, "previous_actual": pa, "proposed": b.amount_cents,
                 "change": change, "change_pct": pct(change, pb) if pb else None}
@@ -134,8 +139,17 @@ def build(db: Session, ctx, fy: FiscalYear, today: dt.date, commentary: str | No
                 continue
             label = _code(db, p) + " " + p.name
             row = line(p, label, "parent")
-            row["children"] = [line(k, _code(db, k) + " " + k.name, "sub") for k in r["children"]
-                               if k.status not in DROPPED]
+            kids = [k for k in r["children"] if k.status not in DROPPED]
+            was = db.get(Budget, row["previous_id"]) if row["previous_id"] else None
+            on_other = was is not None and any(not k.is_other for k in kids) and not bsvc.has_subs(db, was)
+            if on_other:
+                # 2.7.0 (#702, BR-BUD-MOVE-007): last year this budget had no sub-budgets, so its amounts are what today's
+                # Other holds; shown there, first and beside it, as in the Budget Review (also when Other is $0.00)
+                o = next((k for k in kids if k.is_other), None) or _other_of(db, p)
+                kids = [o, *(k for k in kids if not k.is_other)]
+                succ[o.id] = succ.pop(p.id)
+                row = line(p, label, "parent")
+            row["children"] = [line(k, _code(db, k) + " " + k.name, "sub") for k in kids]
             out.append(row)
         matched = set(succ.values())
         dropped = []
@@ -205,6 +219,9 @@ def notes_lines(rep: dict) -> list[str]:
             out.append(f"{py['display_name']} has run less than a month: its actual is the year to date, not a projection.")
         out.append("Change = the proposed amount minus last year's budget. Lines are matched through their "
                    "\"continues from\" link, else by code.")
+        if any(c["previous_as"] for s in ("income", "expense") for r in rep[s]["rows"] for c in r["children"]):
+            out.append("\"as ...\" is what a line was last year, when it was a budget of its own. Last year's amounts of a "
+                       "budget that had no sub-budgets then are on its Other.")
     if rep["state"] == "Proposed":
         out.append("Proposed: the Fiscal Year is a Draft; the amounts may still change before it is approved.")
     out.append("Gross amounts: an income budget counts the money received, an expense budget the money spent.")

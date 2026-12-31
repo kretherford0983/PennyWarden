@@ -8,7 +8,7 @@ What PennyWarden is for, who does what, signing in and finding your way around.
 
 - [Welcome to PennyWarden](getting-started/welcome.md) — What PennyWarden does and how this guide is organized.
 - [Who does what](getting-started/who-does-what.md) — The roles and why duties are separated.
-- [The first start](getting-started/first-start.md) — Setting up a new installation with the Initialization Wizard.
+- [The first start](getting-started/first-start.md) — Setting up a new installation, step by step in the Initialization Wizard.
 - [Signing in](getting-started/sign-in.md) — Signing in, two-step verification and the password rules.
 - [Forgot your password?](getting-started/forgot-password.md) — Resetting a forgotten password with your security questions.
 - [Finding your way](getting-started/finding-your-way.md) — The menu, the top bar and how PennyWarden shows things.
@@ -172,6 +172,7 @@ Looking after the installation.
 
 - [The System/About tabs](system-about/system-about-tabs.md) — What each tab is for.
 - [Optional modules](system-about/optional-modules.md) — Administrators: turning modules on and off.
+- [Required documentation](system-about/required-documentation.md) — Administrators: what must be in place to approve or close a Fiscal Year.
 - [Organization logos](system-about/organization-logos.md) — One logo for letters, envelopes, invoices, donation letters and Branding.
 - [Branding](system-about/branding.md) — Administrators: colors and logos for reports and presentations.
 

@@ -64,6 +64,10 @@ export const REPORTS: ReportDef[] = [
   { id: "budget-proposal", name: "Budget proposal", short: "Budget proposal", group: "plan", outputs: ["PDF", "PPTX"],
     purpose: "Next year's budgets for approval, beside last year's budget and actual, with the change - a report and a presentation.",
     audience: "Board, officers and Budget Managers", keywords: "proposed approval presentation deck next year budget", visible: budgets },
+  // 2.7.0 (#711)
+  { id: "budget-cheat-sheet", name: "Budget cheat sheet", short: "Budget cheat sheet", group: "plan", outputs: ["PDF"],
+    purpose: "The year's budget IDs and names on one page, to keep beside the register.",
+    audience: "Everyone who enters or codes transactions", keywords: "list codes numbers ids names quick reference", visible: financial },
   { id: "count-sheet", name: "Cash count sheet", short: "Cash count sheet", group: "fundraisers", outputs: ["PDF"],
     purpose: "The form to count the cash and checks of an event and sign for them.",
     audience: "Event volunteers", keywords: "cash count signatures", visible: fundraisers },

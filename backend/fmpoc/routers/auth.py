@@ -80,6 +80,7 @@ def me_payload(ctx: Ctx) -> dict:
             "register_sort": u.register_sort or DEFAULT_REGISTER_SORT,   # 2.1.0 (#262)
             "name_order": u.name_order or "FIRST_LAST",                  # 2.2.0 (#316)
             "fundraiser_series_sort": u.fundraiser_series_sort or "desc",  # 2.2.0 (#351)
+            "reminder_soon_months": u.reminder_soon_months or 0,           # 2.7.0 (#641)
             "modules": {"fundraisers": module_enabled(object_session(u), u.workspace_id),  # v1.6.0 CR-033
                         "checks": checks_enabled(object_session(u), u.workspace_id),  # 2.0.0 (#156)
                         "donations": donations_enabled(object_session(u), u.workspace_id),  # 2.1.0 (#312)
@@ -267,6 +268,8 @@ def preferences(body: PreferencesIn, db: Session = Depends(get_db), ctx: Ctx = D
         ctx.user.name_order = None if body.name_order == "FIRST_LAST" else body.name_order
     if body.fundraiser_series_sort is not None:  # 2.2.0 (#351): the default (newest first) is stored as none
         ctx.user.fundraiser_series_sort = None if body.fundraiser_series_sort == "desc" else body.fundraiser_series_sort
+    if body.reminder_soon_months is not None:  # 2.7.0 (#641)
+        ctx.user.reminder_soon_months = body.reminder_soon_months
     if body.reset_dashboard_layout:  # v1.5.0 CR-031
         ctx.user.dashboard_layout = None
     elif body.dashboard_layout is not None:
@@ -276,7 +279,8 @@ def preferences(body: PreferencesIn, db: Session = Depends(get_db), ctx: Ctx = D
             "dashboard_charts": charts_for(ctx.user), "dashboard_layout": layout_for(ctx.user),
             "dashboard_layout_customized": is_customized(ctx.user),
             "register_sort": ctx.user.register_sort or DEFAULT_REGISTER_SORT,
-            "fundraiser_series_sort": ctx.user.fundraiser_series_sort or "desc"}
+            "fundraiser_series_sort": ctx.user.fundraiser_series_sort or "desc",
+            "reminder_soon_months": ctx.user.reminder_soon_months or 0}
 
 
 # ------------------------------------------------------------------ 2.3.0 (#375): the Reports screen's memory

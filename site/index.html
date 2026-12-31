@@ -16,6 +16,7 @@
   <header class="top">
     <a class="brand" href="#"><img src="favicon.svg" alt="" width="28" height="28"> PennyWarden</a>
     <nav aria-label="Page">
+      <a href="#whats-new">What's new</a>
       <a href="#invoices">Invoices</a>
       <a href="#payments">Payments</a>
       <a href="#features">Features</a>
@@ -34,10 +35,10 @@
         <p class="lead">PennyWarden is free bookkeeping for <b>clubs, booster groups, associations and other small
           organizations</b> that keep a checkbook, a budget and an annual audit. It runs on your own Windows PC, Mac or
           Linux server. Your data stays in one folder you control — no subscription, no cloud account.</p>
-        <p class="new"><span class="tag">New in 2.4</span> <a href="#invoices"><b>Invoices</b></a> — bill members and
-          customers from your own product list, email or print the invoice, and record the payment into the right
-          budget. Also new: <b>Events &amp; Fundraisers</b>, reminders with steps to tick off, one organization logo for
-          everything you print, and a <a href="guide/">user guide</a> built into the app.</p>
+        <p class="new"><span class="tag">New in 2.7</span> <a href="#whats-new"><b>Reminders that work for a team</b></a>
+          — repeat on the fourth Friday or the last day of the month, assign one to a role, attach what was done. Also
+          new: choose which audit documents your organization requires, and a step-by-step setup.
+          <a href="#whats-new">See what's new since 2.4</a>.</p>
         <p class="cta"><a class="button primary" href="#download">Download PennyWarden</a>
           <span class="muted" id="hero-version"></span></p>
       </div>
@@ -51,8 +52,48 @@
       <div><h2>Can we prove it?</h2><p>Attach the receipt to each transaction. One printable audit report holds the budgets and every transaction followed by its documents.</p></div>
     </section>
 
+    <section id="whats-new" class="payments">
+      <p class="tag">New in 2.7</p>
+      <h2>Reminders that work for the whole team</h2>
+      <p class="lead">The recurring jobs of a treasurer's year — the board packet, the month-end close, the quarterly
+        sales tax return, the insurance renewal — now repeat the way they really happen, land with the right person, and
+        keep the record of what was done.</p>
+      <div class="pair">
+        <figure><img class="shot" src="screenshots/whats-new-repeat.png" width="940" height="748" loading="lazy"
+             alt="A new reminder that repeats on the fourth Friday of every month, 12 times, weekdays only">
+          <figcaption>Repeat on the fourth Friday, the last day of the month, or chosen weekdays; end after 12 times.</figcaption></figure>
+        <figure><img class="shot" src="screenshots/whats-new-reminders.png" width="660" height="303" loading="lazy"
+             alt="Scheduled reminders, each with its repeat pattern written out in words">
+          <figcaption>Every reminder says its schedule in plain words, and the Scheduled tab shows what's coming.</figcaption></figure>
+      </div>
+      <ul class="facts">
+        <li><b>Repeat the way your duties do.</b> The first to fourth or last weekday of the month, certain days of the week, or the month's last day — every N months or weeks, ending on a date or after a number of times. <b>Weekdays only</b> moves a weekend date to the Friday before.</li>
+        <li><b>The right person sees it.</b> Assign a reminder to one role — say, Register Users for the weekly deposit — and it's due, and resolved, by them. Everyone can choose how far ahead the <b>Upcoming</b> tab looks.</li>
+        <li><b>Keep the proof.</b> Add web links (the filing portal, the bank), attach the filed form or confirmation when resolving, and find past work with the Resolved tab's date filter.</li>
+        <li><b>Follows the years.</b> A repeating reminder linked to a budget moves to the same budget in next year's Fiscal Year by itself.</li>
+      </ul>
+      <div class="pair">
+        <figure><img class="shot" src="screenshots/whats-new-required-docs.png" width="1040" height="475" loading="lazy"
+             alt="System/About, Required documentation: Audit Approval Documentation, Audit Signoff and Uncleared Transactions, all checked">
+          <figcaption><b>Required documentation:</b> a one-person organization without an audit body can turn an audit
+            document into a warning — recorded, and printed on the Close report.</figcaption></figure>
+        <figure><img class="shot" src="screenshots/setup-review.png" width="600" height="556" loading="lazy"
+             alt="The last step of setup: a review of the administrator, organization, required documentation, modules and backup reminder">
+          <figcaption><b>Step-by-step setup:</b> a new installation asks one thing at a time — administrator, organization
+            and logo, required documentation, modules, backups — and saves it all at the end.</figcaption></figure>
+      </div>
+
+      <h3 class="recent-h">Also added since 2.4</h3>
+      <div class="three recent">
+        <div><p class="tag">2.6</p><h2>Invoices and donations in the audit reports</h2><p>The End of Year Audit and Fiscal Year Close reports now include the year's invoices and donations whenever there are any, with a table of contents that shows where each part starts.</p></div>
+        <div><p class="tag">2.5</p><h2>Event proceeds paid later</h2><p>Run an event with an outside organization — a county fair stand, a shared raffle — and record the money it pays you months later against that event, even when the event's year is already closed.</p></div>
+        <div><p class="tag">2.5</p><h2>A budget proposal to present</h2><p>A new report turns next year's budgets into a proposal for your board: a PDF and a presentation, with last year's budget and actual beside each proposed amount.</p></div>
+      </div>
+      <p class="small">Plus monthly security and dependency updates in every release. <a href="https://github.com/kretherford0983/PennyWarden/blob/main/CHANGELOG.md">Everything in each release</a>.</p>
+    </section>
+
     <section id="invoices" class="payments">
-      <p class="tag">New in 2.4</p>
+      <p class="tag">Since 2.4</p>
       <h2>Invoices: from the bill you send to the money in the bank</h2>
       <p class="lead">Membership dues, instrument rentals, t-shirts, sponsorships: pick the products, and PennyWarden
         adds the sales tax, numbers the invoice and prints or emails it. When the check arrives, the payment is recorded

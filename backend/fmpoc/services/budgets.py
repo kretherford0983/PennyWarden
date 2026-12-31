@@ -70,6 +70,20 @@ def has_allocations(db: Session, budget_id: int) -> bool:
     return db.scalar(select(TransactionAllocation.id).where(TransactionAllocation.budget_id == budget_id).limit(1)) is not None
 
 
+def rejected_unused(db: Session, b: Budget) -> bool:
+    """2.7.0 (#704, BR-BUD-REJ-001/002): a rejected budget with no transactions was never part of its Fiscal Year: hidden
+    by default once the year is approved and left out of the Budget Review. One with transactions is always shown."""
+    if b.status != "REJECTED":
+        return False
+    from ..models import RegisterTransaction
+    kids = select(Budget.id).where(Budget.parent_budget_id == b.id)
+    return db.scalar(select(TransactionAllocation.id)
+                     .join(RegisterTransaction, RegisterTransaction.id == TransactionAllocation.transaction_id)
+                     .where((TransactionAllocation.budget_id == b.id) | TransactionAllocation.budget_id.in_(kids),
+                            TransactionAllocation.removed_at.is_(None), RegisterTransaction.status != "DELETED")
+                     .limit(1)) is None
+
+
 def state(b: Budget) -> dict:
     """BR-079/080 compact state indicator + accessible text."""
     if b.status == "DELETED":  # 1.7.3 (#52): only Auditors see deleted budgets
@@ -178,6 +192,31 @@ def _not_deleted(b: Budget) -> None:
         raise conflict("BUDGET_DELETED", "The budget has been deleted.")
 
 
+def _set_code(db: Session, b: Budget, fy: FiscalYear, code: str) -> None:
+    """2.7.0 (#700, BR-BUD-ID-001/002): a Draft budget's ID can change, with the rules of creating one; a parent's
+    sub-budgets (Other, rejected and deleted ones too) follow it."""
+    if code == (b.child_code if b.parent_budget_id else b.parent_code):
+        return
+    if fy.status != "DRAFT" or b.status != "DRAFT":
+        raise conflict("BUDGET_ID_FIXED", "The Budget ID can only be changed while the budget is a Draft.")
+    if b.parent_budget_id is None:
+        if code == BUDGET_ZERO_CODE:
+            raise validation("Code 0 is reserved for the protected Budget 0.", "code")
+        if db.scalar(select(Budget.id).where(Budget.fiscal_year_id == fy.id, Budget.parent_budget_id.is_(None),
+                                             Budget.parent_code == code, Budget.status != "DELETED", Budget.id != b.id)):
+            raise conflict("DUPLICATE_CODE", f"Budget code {code} already exists in {fy.display_name}.")
+        b.parent_code = code
+        for k in db.scalars(select(Budget).where(Budget.parent_budget_id == b.id)):
+            k.parent_code = code
+        return
+    if code == OTHER_CODE:
+        raise validation("Sub-budget code 00 is reserved for the system-managed Other.", "code")
+    parent = top_of(db, b)
+    if any(c.child_code == code and c.id != b.id for c in children_of(db, parent)[0]):
+        raise conflict("DUPLICATE_CODE", f"Sub-budget {parent.parent_code}-{code} already exists.")
+    b.child_code = code
+
+
 def update(db: Session, ctx, b: Budget, data) -> Budget:
     fy = db.get(FiscalYear, b.fiscal_year_id)
     _not_deleted(b)
@@ -187,6 +226,8 @@ def update(db: Session, ctx, b: Budget, data) -> Budget:
     parent = top_of(db, b)
     before = {**snapshot(b), "other": snapshot(children_of(db, parent)[1])}
     fields = data.model_fields_set
+    if "code" in fields and data.code:
+        _set_code(db, b, fy, data.code)
     if "name" in fields and data.name:
         b.name = data.name
     if "notes" in fields:
@@ -248,7 +289,8 @@ def _continued_by(db: Session, target_id: int, except_id: int | None = None) -> 
 
 def continue_options(db: Session, ws_id: int, fy: FiscalYear, budget_type: str, sub_budget: bool,
                      budget_id: int | None = None) -> list[dict]:
-    """Budgets a budget can continue: same type and level, from an earlier Fiscal Year, not Budget 0 / Other, not
+    """Budgets a budget can continue: same type and level (2.7.0, #702: a sub-budget also a standalone budget, one
+    without sub-budgets), from an earlier Fiscal Year, not Budget 0 / Other, not
     deleted, and not already continued by another budget (so each lineage offers its most recent budget, plus budgets
     that were never continued). Grouped by Fiscal Year (newest first), then Budget ID descending."""
     current = db.get(Budget, budget_id).continues_budget_id if budget_id else None
@@ -261,10 +303,13 @@ def continue_options(db: Session, ws_id: int, fy: FiscalYear, budget_type: str, 
     for f in fys:
         q = select(Budget).where(Budget.fiscal_year_id == f.id, Budget.budget_type == budget_type,
                                  Budget.system_managed.is_(False), Budget.status != "DELETED")
-        q = q.where(Budget.parent_budget_id.is_not(None) if sub_budget else Budget.parent_budget_id.is_(None))
+        if not sub_budget:
+            q = q.where(Budget.parent_budget_id.is_(None))
         rows = []
         for b in db.scalars(q):
             if b.id in taken and b.id != current:
+                continue
+            if sub_budget and b.parent_budget_id is None and b.id != current and children_of(db, b)[0]:
                 continue
             parent = db.get(Budget, b.parent_budget_id) if b.parent_budget_id else None
             code = budget_display_code(b, parent)
@@ -292,9 +337,14 @@ def _set_continues(db: Session, b: Budget, target_id: int | None) -> None:
     if t.budget_type != b.budget_type:
         raise validation("A budget can only continue a budget of the same type (Income or Expense).",
                          "continues_budget_id")
-    if (t.parent_budget_id is None) != (b.parent_budget_id is None):
-        raise validation("A budget continues a budget of the same level (budget to budget, sub-budget to sub-budget).",
-                         "continues_budget_id")
+    # 2.7.0 (#702, BR-BUD-MOVE-003): a sub-budget may continue a budget that stood on its own. A link already set stays
+    # valid (a moved budget keeps its link whatever its earlier budget looked like).
+    if t.id != b.continues_budget_id:
+        if t.parent_budget_id is not None and b.parent_budget_id is None:
+            raise validation("A budget can't continue a sub-budget.", "continues_budget_id")
+        if t.parent_budget_id is None and b.parent_budget_id is not None and children_of(db, t)[0]:
+            raise validation("A sub-budget can continue a sub-budget, or a budget that had no sub-budgets.",
+                             "continues_budget_id")
     other = _continued_by(db, t.id, except_id=b.id)
     if other is not None:
         raise conflict("ALREADY_CONTINUED", "That budget is already continued by another budget.")
@@ -312,13 +362,22 @@ def _set_links(db: Session, ctx, b: Budget, data, fields) -> None:
         return
     if "continues_budget_id" in fields:
         _set_continues(db, b, data.continues_budget_id)
+        if b.continues_budget_id is not None:
+            db.flush()
+            from . import reminders as rsvc
+            rsvc.relink_open(db, ctx)   # 2.7.0 (#626): repeating reminders' budget links follow the new link
     if "continues_former_budget_id" in fields and not data.continues_former_budget_id \
             and not getattr(data, "continues_budget_id", None):
         b.continues_former_budget_id = None
 
 
-def lineage(db: Session, b: Budget) -> list[dict]:
-    """The budget and every budget it is linked with, earlier and later, in Fiscal Year order."""
+def has_subs(db: Session, p: Budget) -> bool:
+    """Sub-budgets besides Other; one that was rejected without being used doesn't count (as in the Budget Review)."""
+    return any(not rejected_unused(db, k) for k in children_of(db, p)[0])
+
+
+def _chain(db: Session, b: Budget) -> list[Budget]:
+    """b and every budget it is linked with, earlier and later, in Fiscal Year order."""
     chain, seen = [b], {b.id}
     cur = b
     while cur.continues_budget_id and cur.continues_budget_id not in seen:
@@ -335,6 +394,22 @@ def lineage(db: Session, b: Budget) -> list[dict]:
         chain.append(nxt)
         seen.add(nxt.id)
         cur = nxt
+    return chain
+
+
+def lineage(db: Session, b: Budget) -> list[dict]:
+    """The budget and every budget it is linked with, earlier and later, in Fiscal Year order. 2.7.0 (#702,
+    BR-BUD-MOVE-006): Other has no link of its own and follows its main budget's: that year's Other, or the main budget
+    itself in a year it had no sub-budgets ("51 Fundraisers"), as in the Budget Review."""
+    parent = db.get(Budget, b.parent_budget_id) if b.is_other and b.parent_budget_id else None
+    if parent is not None and not parent.is_budget_zero and has_subs(db, parent):
+        chain = []
+        for p in _chain(db, parent):
+            x = b if p.id == parent.id else children_of(db, p)[1] if has_subs(db, p) else p
+            if x is not None:
+                chain.append(x)
+    else:
+        chain = _chain(db, b)
     totals = active_allocation_totals(db, [x.id for x in chain])
     out = []
     for x in chain:
@@ -348,6 +423,79 @@ def lineage(db: Session, b: Budget) -> list[dict]:
         out.append({"id": x.id, "fiscal_year": fy_brief(f), "code": budget_display_code(x, parent), "name": x.name,
                     "amount": fmt(x.amount_cents), "actual": fmt(actual), "status": x.status, "this": x.id == b.id})
     return out
+
+
+def move(db: Session, ctx, b: Budget, data) -> Budget:
+    """2.7.0 (#702, BR-BUD-MOVE-001/002): a standalone budget of a Draft Fiscal Year becomes a sub-budget of another one.
+    The record itself moves, so its Continues link, entered years, events and reminders stay with it; what sat on its own
+    system-managed Other (its transactions) is re-pointed to it. The new parent goes up by its amount, so the parent's
+    Other and the year's total don't change."""
+    import json
+
+    from ..models import (BudgetInclusion, FundraiserBudget, Invoice, InvoiceLine, InvoiceProduct,
+                          InvoiceProductCategory, InvoiceTaxRate, Reminder)
+    fy = db.get(FiscalYear, b.fiscal_year_id)
+    _not_deleted(b)
+    parent = get_scoped(db, Budget, data.parent_budget_id, ctx, "Parent budget")
+    if b.system_managed:
+        raise AppError(422, "SYSTEM_MANAGED", "Budget 0 and the system-managed Other budgets cannot be moved.")
+    if b.parent_budget_id is not None:
+        raise validation("Only a budget that stands on its own can be moved.", "budget_id")
+    if fy.status != "DRAFT" or b.status != "DRAFT":
+        raise conflict("BUDGET_NOT_DRAFT", "Only a Draft budget of a Draft Fiscal Year can be moved.")
+    if parent.id == b.id or parent.parent_budget_id is not None or parent.system_managed \
+            or parent.fiscal_year_id != b.fiscal_year_id:
+        raise validation("Choose another budget of the same Fiscal Year (not a sub-budget).", "parent_budget_id")
+    if parent.status != "DRAFT":
+        raise conflict("PARENT_NOT_ACTIVE", "The budget it moves to is rejected, inactive or deleted.")
+    if parent.budget_type != b.budget_type:
+        raise validation("A budget can only move under a budget of the same type (Income or Expense).", "parent_budget_id")
+    if bool(parent.invoiced_income) != bool(b.invoiced_income):
+        raise conflict("INVOICED_INCOME_DIFFERS", "One of the two budgets is marked Invoiced Income and the other isn't. "
+                                                  "Mark both, or clear both, first.")
+    explicit, own_other = children_of(db, b)
+    if explicit:
+        raise conflict("HAS_SUB_BUDGETS", "A budget with sub-budgets can't be moved: a sub-budget can't have its own.")
+    if data.code == OTHER_CODE:
+        raise validation("Sub-budget code 00 is reserved for the system-managed Other.", "code")
+    if any(c.child_code == data.code for c in children_of(db, parent)[0]):
+        raise conflict("DUPLICATE_CODE", f"Sub-budget {parent.parent_code}-{data.code} already exists.")
+    before = {"budget": snapshot(b), "parent": snapshot(parent), "parent_other": snapshot(children_of(db, parent)[1])}
+    repointed = 0
+    if own_other is not None:
+        for a in db.scalars(select(TransactionAllocation).where(TransactionAllocation.budget_id == own_other.id)):
+            a.budget_id = b.id
+            repointed += 1
+        for model, col in ((FundraiserBudget, "budget_id"), (BudgetInclusion, "budget_id"),
+                           (BudgetInclusion, "included_budget_id"), (InvoiceProductCategory, "budget_id"),
+                           (InvoiceProduct, "budget_id"), (InvoiceTaxRate, "budget_id"), (InvoiceLine, "budget_id"),
+                           (Invoice, "tax_budget_id")):
+            for x in db.scalars(select(model).where(getattr(model, col) == own_other.id)):
+                setattr(x, col, b.id)
+        if b.budget_type == "INCOME":           # the tax rates copied onto invoice lines name their budget too (#487)
+            for ln in db.scalars(select(InvoiceLine).where(InvoiceLine.taxes.is_not(None))):
+                rates = json.loads(ln.taxes)
+                if any(t.get("budget_id") == own_other.id for t in rates):
+                    ln.taxes = json.dumps([{**t, "budget_id": b.id} if t.get("budget_id") == own_other.id else t
+                                           for t in rates])
+        for r in db.scalars(select(Reminder).where(Reminder.link_type == "BUDGET", Reminder.link_id == own_other.id)):
+            r.link_id = b.id
+        if own_other.continues_former_budget_id and not b.continues_budget_id and not b.continues_former_budget_id:
+            b.continues_former_budget_id = own_other.continues_former_budget_id
+        own_other.continues_former_budget_id = None
+        own_other.status = "DELETED"
+        own_other.status_reason = f"Moved to {parent.parent_code}-{data.code}"
+        own_other.updated_by_user_id = ctx.user.id
+    parent.amount_cents += b.amount_cents
+    parent.updated_by_user_id = b.updated_by_user_id = ctx.user.id
+    b.parent_budget_id, b.parent_code, b.child_code = parent.id, parent.parent_code, data.code
+    db.flush()
+    db.expire_all()            # relationships loaded before the move (allocation.budget) are read again
+    other = recalc_other(db, parent)
+    audit.record(db, ctx, "BUDGET_MOVED", "budget", b.id, before,
+                 {"budget": snapshot(b), "parent": snapshot(parent), "parent_other": snapshot(other),
+                  "allocations_moved": repointed})
+    return b
 
 
 def delete(db: Session, ctx, b: Budget, reason: str) -> Budget:
@@ -551,6 +699,9 @@ def tree(db: Session, fy: FiscalYear, include_hidden: bool = False, include_dele
         for x in [r, *r["children"]]:
             x["has_history"] = bool(x.get("continues_budget_id") or x.get("continues_former_budget_id")) \
                 or x["id"] in continued
+            # 2.7.0 (#704): the pages hide it unless "Show rejected" is ticked; in a Draft year it stays in the list
+            x["hidden_rejected"] = fy.status != "DRAFT" and x["status"] == "REJECTED" \
+                and rejected_unused(db, db.get(Budget, x["id"]))
     # 2.2.0 (#284): ... or years before PennyWarden are entered for its line
     from . import budget_history as hist
     if db.scalar(select(hist.BudgetHistoryEntry.id).where(hist.BudgetHistoryEntry.workspace_id == fy.workspace_id,
@@ -560,6 +711,11 @@ def tree(db: Session, fy: FiscalYear, include_hidden: bool = False, include_dele
                 if not x["has_history"]:
                     b = db.get(Budget, x["id"])
                     x["has_history"] = b is not None and hist.has_entries(db, b)
+
+    for r in [*sections["INCOME"], *sections["EXPENSE"]]:       # 2.7.0 (#702): Other follows its main budget's links
+        if r.get("continues_budget_id") or r["id"] in continued:
+            for x in r["children"]:
+                x["has_history"] = x["has_history"] or bool(x["is_other"])
 
     return {
         "fiscal_year": fy_brief(fy),

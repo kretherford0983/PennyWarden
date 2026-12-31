@@ -185,6 +185,29 @@ def _members(db: Session, fy: FiscalYear) -> dict[int, list[int]]:
     return out
 
 
+def _prior_matches(tree: dict, prior: dict) -> dict[int, int]:
+    """Budget id -> the prior year's budget it is compared with. 2.7.0 (#700, BR-BUD-ID-003): the budget it continues,
+    whatever its ID was; without a link, the same ID and type, unless another budget continues that one. Sub-budgets
+    (and Other) without a link are looked up by their code under their parent's match."""
+    rows, prior_rows = tree["income"] + tree["expense"], prior["income"] + prior["expense"]
+    known = {x["id"] for r in prior_rows for x in [r, *r["children"]]}
+    linked = {x["id"]: x["continues_budget_id"] for r in rows for x in [r, *r["children"]]
+              if x["continues_budget_id"] in known}
+    taken = set(linked.values())
+    top = {(r["budget_type"], r["code"]): r["id"] for r in prior_rows if r["id"] not in taken}
+    subs = {r["id"]: {k["code"]: k["id"] for k in r["children"] if k["id"] not in taken} for r in prior_rows}
+    out = dict(linked)
+    for r in rows:
+        match = linked.get(r["id"]) or top.get((r["budget_type"], r["code"]))
+        if match is None:
+            continue
+        out[r["id"]] = match
+        for k in r["children"]:
+            if k["id"] not in out and k["code"] in subs.get(match, {}):
+                out[k["id"]] = subs[match][k["code"]]
+    return out
+
+
 def _budgets(db: Session, fy: FiscalYear, p: dict, prior_fy: FiscalYear | None, prior: dict | None) -> dict:
     tree = bsvc.tree(db, fy)
     mem = _members(db, fy)
@@ -195,7 +218,8 @@ def _budgets(db: Session, fy: FiscalYear, p: dict, prior_fy: FiscalYear | None, 
                 for n, s, e in quarters(fy)]
     else:
         cols = [("Quarter", active_allocation_totals(db, ids, p["start"], p["cutoff"]))]
-    prior_tot: dict[str, dict] = {}
+    prior_tot: dict[int, dict] = {}
+    prior_of: dict[int, int] = {}
     if prior_fy is not None and prior is not None:
         pt = bsvc.tree(db, prior_fy)
         pmem = _members(db, prior_fy)
@@ -205,15 +229,16 @@ def _budgets(db: Session, fy: FiscalYear, p: dict, prior_fy: FiscalYear | None, 
         for r in pt["income"] + pt["expense"]:
             for x in [r, *r["children"]]:
                 own = pmem.get(x["id"], [x["id"]])
-                prior_tot[f"{x['budget_type']}:{x['display_code']}"] = {
+                prior_tot[x["id"]] = {
                     "period": sum(p_q.get(i, 0) for i in own), "ytd": sum(p_ytd.get(i, 0) for i in own)}
+        prior_of = _prior_matches(tree, pt)
 
     def amounts(x: dict) -> dict:
         from ..money import parse_amount
         own = mem.get(x["id"], [x["id"]])
         act = sum(ytd.get(i, 0) for i in own)
         budgeted = parse_amount(x["amount"])
-        pr = prior_tot.get(f"{x['budget_type']}:{x['display_code']}")
+        pr = prior_tot.get(prior_of.get(x["id"]))
         return {"id": x["id"], "code": x["display_code"], "label": x["label"], "status": x["state"]["label"],
                 "raw_status": x["status"], "budgeted": budgeted,
                 "columns": [sum(c.get(i, 0) for i in own) for _n, c in cols],
@@ -255,8 +280,9 @@ def _fr_totals(rows: list[dict]) -> dict:
 
 def _fundraisers(db: Session, ctx, fy: FiscalYear, p: dict, fy_income: int) -> dict:
     if not fsvc.module_enabled(db, fy.workspace_id):
-        return {"enabled": False, "rows": [], "details": [], "total_gross": 0, "total_net": 0, "period_net": 0}
-    from .fundraiser_series import series_history
+        return {"enabled": False, "rows": [], "details": [], "total_gross": 0, "total_net": 0, "period_net": 0,
+                "late": [], "late_total": 0}
+    from .fundraiser_series import late_proceeds, series_history
     frs = [f for f in db.scalars(select(Fundraiser).where(Fundraiser.workspace_id == fy.workspace_id,
                                                          Fundraiser.archived_at.is_(None),
                                                          Fundraiser.cancelled_at.is_(None),
@@ -273,7 +299,8 @@ def _fundraisers(db: Session, ctx, fy: FiscalYear, p: dict, fy_income: int) -> d
         quarter = next((n for n, (s, e) in qn.items() if s <= f.end_date <= e), None)
         in_period = p["start"] <= f.end_date <= p["cutoff"]
         row = {"id": f.id, "name": f.name, "start_date": f.start_date.isoformat(), "end_date": f.end_date.isoformat(),
-               "quarter": quarter, **t, "after_cutoff": later, "in_period": in_period, "revised": False, "change": None}
+               "quarter": quarter, **t, "after_cutoff": later, "in_period": in_period, "revised": False, "change": None,
+               "pending": fsvc.proceeds_state(db, f)["text"] if fsvc.awaiting(f) else None}
         if not p["annual"] and not in_period:
             moved = [r for r in counted if r["t"].transaction_date >= p["start"]]
             if any(not r["excluded"] for r in moved):
@@ -316,7 +343,9 @@ def _fundraisers(db: Session, ctx, fy: FiscalYear, p: dict, fy_income: int) -> d
     listed = rows if p["annual"] else [r for r in rows if r["in_period"] or r["revised"]]
     total_gross = sum(r["gross"] for r in rows)
     total_net = sum(r["net"] for r in rows)
-    return {"enabled": True, "rows": rows, "listed": listed, "details": details,
+    # #724: received in the period for events of earlier years, so not in the totals here
+    late, late_total = late_proceeds(db, fy.workspace_id, fy, p["start"], p["cutoff"])
+    return {"enabled": True, "rows": rows, "listed": listed, "details": details, "late": late, "late_total": late_total,
             "total_gross": total_gross, "total_net": total_net,
             "period_net": sum(r["net"] for r in rows if r["in_period"]),
             "share_of_income": None if not fy_income else round(total_gross * 100 / fy_income, 1)}
@@ -335,7 +364,9 @@ def build(db: Session, ctx, fy: FiscalYear, period: str, today: dt.date, comment
     flow = _cash_flow(db, ctx.workspace_id, fy, p, prior_fy, prior)
     budgets = _budgets(db, fy, p, prior_fy, prior)
     fr = _fundraisers(db, ctx, fy, p, budgets["income"]["total"]["ytd"])
-    shown = budgets["income"]["rows"] + budgets["expense"]["rows"]
+    # #720 (CR-019): only expense budgets can be over budget; income above budget is good news. Main budgets are counted,
+    # and sub-budgets that are over are named, as a main budget within budget can hide them.
+    spend = budgets["expense"]["rows"]
     total_end = sum(a["end"] or 0 for a in accounts)
     total_start = sum(a["start"] or 0 for a in accounts)
     label = "Annual" if p["annual"] else p["period"]
@@ -348,10 +379,11 @@ def build(db: Session, ctx, fy: FiscalYear, period: str, today: dt.date, comment
         "prior_end": prior["end"].isoformat() if prior else None,
         "commentary": commentary,
         "highlights": {"total_cash": total_end, "net_cash_change": total_end - total_start,
-                       "budgets_over": sum(1 for x in shown if x["remaining"] < 0),
-                       "budgets_within": sum(1 for x in shown if x["remaining"] >= 0),
+                       "budgets_over": sum(1 for x in spend if x["over"]),
+                       "budgets_within": sum(1 for x in spend if not x["over"] and x["raw_status"] not in ("REJECTED", "INACTIVE")),
+                       "sub_budgets_over": [c["label"] for x in spend for c in x["children"] if c["over"]],
                        "fundraiser_net": fr["total_net"] if p["annual"] else fr["period_net"],
-                       "fundraisers_on": fr["enabled"]},
+                       "late_proceeds": fr["late_total"], "fundraisers_on": fr["enabled"]},
         "accounts": accounts, "quarter_names": [n for n, s, _e in quarters(fy) if s <= p["cutoff"]],
         "cash_flow": flow, "budgets": budgets, "fundraisers": fr,
     }

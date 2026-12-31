@@ -12,8 +12,10 @@ async function waitAndReload() {
   for (let i = 0; i < 120; i++) {
     try {
       const s = await api.get("/api/system/status");
+      // 2.7.0 (#243): a reset that failed says so, rather than reloading as if it had worked
+      if (!s.maintenance && s.demo_reset_failed) throw new Error("The demo reset didn't finish. Restart PennyWarden to reset the demo, or try again.");
       if (!s.maintenance) break;
-    } catch { /* the database is being swapped */ }
+    } catch (x) { if (x instanceof Error && x.message.startsWith("The demo reset")) throw x; /* the database is being swapped */ }
     await sleep(500);
   }
   window.location.assign("/");

@@ -13,7 +13,7 @@ so every rule and the audit trail apply, and it refuses an installation whose wi
 - three fundraiser series recorded in the app for three years, with four years before PennyWarden entered by hand;
   buckets and categories, Charge / Less, a contributor override, an upcoming and a cancelled fundraiser;
 - checks printed with the Payments module, electronic payments, a VOID and a deleted transaction, attachments,
-  reminders.
+  reminders (2.7.0: repeat patterns, weekdays only, one assigned to the Register Users role, a web link).
 
 Sign-ins: admin (Administrator), budgetmgr (Budget Manager), bookkeeper (Register User), auditor (Auditor) and
 treasurer (Budget Manager + Register User, also Register Admin so it can delete a transaction). In server mode each
@@ -557,6 +557,19 @@ def main(base: str, start_month: int = 7, backup: str | None = None, summary: st
                                "due_date": (today - dt.timedelta(days=3)).isoformat(), "repeat_every": 1,
                                "repeat_unit": "YEAR"})
     tr.post("/api/reminders", {"scope": "PERSONAL", "title": "Order deposit slips", "due_date": today.isoformat()})
+    # 2.7.0: repeat patterns (#642), a reminder for one role (#643) with a web link (#625), weekdays only
+    tr.post("/api/reminders", {"scope": "ORGANIZATION", "title": "Board packet to the secretary",
+                               "due_date": today.isoformat(), "notify_days_before": 7, "repeat_every": 1,
+                               "repeat_unit": "NTH_WEEKDAY", "repeat_nth": 4, "repeat_weekdays": [4],
+                               "repeat_weekdays_only": True, "repeat_count": 12})
+    tr.post("/api/reminders", {"scope": "ORGANIZATION", "title": "Deposit the weekend collections",
+                               "due_date": today.isoformat(), "repeat_every": 1, "repeat_unit": "WEEKDAYS",
+                               "repeat_weekdays": [0, 3], "assigned_role": "REGISTER_USER",
+                               "web_links": [{"label": "Credit union branch hours",
+                                              "url": "https://prairie-state-cu.example.org/hours"}]})
+    tr.post("/api/reminders", {"scope": "ORGANIZATION", "title": "Month-end close checklist",
+                               "due_date": today.isoformat(), "notify_days_before": 3, "repeat_every": 1,
+                               "repeat_unit": "MONTH_END", "repeat_weekdays_only": True})
 
     status = admin.get("/api/system/status")
     out = {"organization": ORG, "app_version": status.get("version"), "fiscal_years": [
