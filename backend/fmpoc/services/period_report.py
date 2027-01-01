@@ -5,7 +5,7 @@ The rules (recorded in docs/implementation-notes.md as BR-110 to BR-112 of the i
 
 - Cutoff (BR-110): everything is as of the end of the period; later-dated transactions are left out. A period still
   in progress is allowed: the cutoff is the run date and the report is *Preliminary - as of <date>*; an Annual
-  report for a Fiscal Year that isn't closed is Preliminary too. A period that hasn't started can't be chosen.
+  report for a Fiscal Year that is neither closed nor finalized for reporting (2.7.1, #729) is Preliminary too. A period that hasn't started can't be chosen.
 - Quarterly isolation (BR-111): other quarters never appear on their own; earlier quarters count only through YTD
   figures. The one exception is a fundraiser's *Revised* row. The Annual report shows Q1-Q4 and the total.
 - Fundraiser attribution (BR-112): a fundraiser belongs to the quarter its event ends in (once); only its
@@ -27,6 +27,7 @@ from ..models import BankAccount, Budget, FiscalYear, Fundraiser, RegisterTransa
 from ..money import fmt
 from . import bank_accounts as bank
 from . import budgets as bsvc
+from . import finalization
 from . import fundraisers as fsvc
 from .common import active_allocation_totals, add_months, fy_brief, quarters
 
@@ -49,7 +50,7 @@ def options(fy: FiscalYear, today: dt.date) -> list[dict]:
                     "selectable": s <= today, "preliminary": today < e})
     out.append({"id": "ANNUAL", "label": "Annual", "start_date": fy.start_date.isoformat(),
                 "end_date": fy.end_date.isoformat(), "selectable": fy.start_date <= today,
-                "preliminary": today < fy.end_date or fy.status != "CLOSED"})
+                "preliminary": today < fy.end_date or not finalization.is_final(fy)})
     return out
 
 
@@ -61,7 +62,7 @@ def resolve(fy: FiscalYear, period: str, today: dt.date) -> dict:
         raise validation(f"{'The Fiscal Year' if period == 'ANNUAL' else period} hasn't started yet; a period that "
                          "hasn't started can't be reported.", "period")
     cutoff = min(end, today)
-    prelim = today < end or (period == "ANNUAL" and fy.status != "CLOSED")
+    prelim = today < end or (period == "ANNUAL" and not finalization.is_final(fy))
     return {"period": period, "annual": period == "ANNUAL", "start": start, "end": end, "cutoff": cutoff,
             "preliminary": prelim}
 
@@ -386,4 +387,6 @@ def build(db: Session, ctx, fy: FiscalYear, period: str, today: dt.date, comment
                        "late_proceeds": fr["late_total"], "fundraisers_on": fr["enabled"]},
         "accounts": accounts, "quarter_names": [n for n, s, _e in quarters(fy) if s <= p["cutoff"]],
         "cash_flow": flow, "budgets": budgets, "fundraisers": fr,
+        # 2.7.1 (#729, BR-FY-FINAL-006): changes made after the year was first finalized, up to this report's cutoff
+        "changes": finalization.changes(db, ctx, fy, p["start"], p["cutoff"]),
     }

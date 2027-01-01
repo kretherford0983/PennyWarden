@@ -194,12 +194,30 @@ class FiscalYear(Base):
     # was relaxed ({"settings": {...}, "relaxed": [...], "uncleared_transaction_ids": [...]}); null = nothing recorded
     approved_requirements: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     closed_requirements: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # 2.7.1 (#729): Finalize for Reporting - final for the reports, not closed yet (empty again when reopened)
+    finalized_at: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+    finalized_by_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow)
     created_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("app_user.id"), nullable=True)
     updated_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
     updated_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("app_user.id"), nullable=True)
 
     __table_args__ = (UniqueConstraint("workspace_id", "identifier", name="uq_fy_ws_identifier"),)
+
+
+class FiscalYearFinalization(Base):
+    """2.7.1 (#729): each time a Fiscal Year was finalized for reporting, with the figures of that moment
+    (services/finalization.figures), and its reopening. Never deleted (BR-001)."""
+    __tablename__ = "fiscal_year_finalization"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspace.id"), index=True)
+    fiscal_year_id: Mapped[int] = mapped_column(ForeignKey("fiscal_year.id"), index=True)
+    finalized_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow)
+    finalized_by_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    figures: Mapped[dict] = mapped_column(JSON)
+    reopened_at: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+    reopened_by_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    reopen_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
 
 class Budget(Base):

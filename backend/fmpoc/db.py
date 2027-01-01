@@ -27,7 +27,10 @@ def make_engine(url: str) -> Engine:
 
 
 def make_session_factory(engine: Engine) -> sessionmaker:
-    return sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    from .services.finalization import install_guard       # 2.7.1 (#729): finalized Fiscal Years are locked
+    factory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    install_guard(factory)
+    return factory
 
 
 def alembic_config(url: str) -> Config:

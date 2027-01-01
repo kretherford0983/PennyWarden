@@ -65,7 +65,7 @@ async function aboutTab(page: Page, name: string) {
 
 /** Build 13: the buttons and links that would change something, still shown on these pages (none while maintenance mode
  * is on for a non-Administrator). Returns "path: label" for each. */
-const CHANGE_ACTION = /^(New |\+ |Edit|✎|Actions for |Transfer|Zero-dollar|Delete|Close|Make |Update balance|Copy|Reopen|Resolve|Print check|Reprint|Create |Record |Mark |Void|Correct |Upload|Add |Attach|Duplicate|Archive|Cancel fundraiser|Reinstate|Lock|Unlock|Reject|Approve|Save)/;
+const CHANGE_ACTION = /^(New |Finalize |\+ |Edit|✎|Actions for |Transfer|Zero-dollar|Delete|Close|Make |Update balance|Copy|Reopen|Resolve|Print check|Reprint|Create |Record |Mark |Void|Correct |Upload|Add |Attach|Duplicate|Archive|Cancel fundraiser|Reinstate|Lock|Unlock|Reject|Approve|Save)/;
 async function pausedActions(page: Page, paths: string[]): Promise<string[]> {
   const out: string[] = [];
   for (const path of paths) {
@@ -5680,4 +5680,84 @@ test("2.7.0 (#702): a budget moves under another one and its earlier year follow
   await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
   await expect(table.locator("tr.parent-row th").first()).toHaveCSS("background-color", "rgb(47, 58, 70)");
   await page.screenshot({ path: "e2e-screenshots/dark-budget-review-moved.png", fullPage: true });
+});
+
+test("2.7.1 (#729): a year is finalized for reporting - its reports are final and its figures locked; reopening lists what changed", async ({ page }) => {
+  await login(page, "bm1");
+  let post = await apiAs(page);
+  const made = async (url: string, data: any) => { const r = await post(url, data); expect(r.status(), await r.text()).toBe(201); return r.json(); };
+  const fy = await made("/api/fiscal-years", { identifier: "2011", start_date: "2011-01-01", end_date: "2011-12-31", confirmations: ["FY_GAP"] });
+  const bud = await made("/api/budgets", { fiscal_year_id: fy.id, code: "81", name: "Hall Rental", budget_type: "EXPENSE", amount: "700.00" });
+  const bank = await made("/api/entities", { entity_type: "ORGANIZATION", organization_name: "Finalize Bank", is_financial_institution: true });
+  const acct = await made("/api/bank-accounts", { account_name: "Finalize Checking", financial_institution_entity_id: bank.id, account_type: "CHECKING",
+    account_number: "72911112222", opening_balance: "500.00", opening_balance_date: "2011-01-01" });
+  expect((await post(`/api/fiscal-years/${fy.id}/approval-no-attachment`, { no_attachment: true, reason: "Test" })).status()).toBe(200);
+  await logout(page);
+  await login(page, "ru1", "Brand-New-Pass-99");
+  post = await apiAs(page);
+  const t = await made("/api/transactions", { bank_account_id: acct.id, transaction_type: "WITHDRAWAL", transaction_date: "2011-12-20", check_number: "501",
+    allocations: [{ budget_id: bud.id, amount: "40.00", description: "Hall" }] });
+  await logout(page);
+
+  // the Budget Manager finalizes it
+  await login(page, "bm1");
+  post = await apiAs(page);
+  expect((await post(`/api/fiscal-years/${fy.id}/approve`, { confirm_irreversible: true })).status()).toBe(200);
+  await page.goto(`/fiscal-years/${fy.id}`);
+  await page.getByRole("button", { name: "Finalize for Reporting…" }).click();
+  let d = page.getByRole("dialog", { name: "Finalize FY2011 for reporting" });
+  await expect(d).toContainText("1 transaction(s) haven't cleared the bank yet");
+  await expect(d.getByRole("button", { name: "Finalize for Reporting" })).toBeDisabled();
+  await d.getByLabel("Everything that belongs in FY2011 has been recorded.").click();
+  await d.getByRole("button", { name: "Finalize for Reporting" }).click();
+  await expect(page.getByTestId("fy-finalized")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Finalized");
+  await expect(page.getByRole("button", { name: "Close Fiscal Year…" })).toBeVisible();
+  await page.screenshot({ path: "e2e-screenshots/fy-finalized.png", fullPage: true });
+  await openReport(page, "Quarterly / Annual financial report");
+  await page.getByLabel("Period report Fiscal Year").selectOption(String(fy.id));
+  await page.getByLabel("Period", { exact: true }).selectOption("ANNUAL");
+  await expect(page.getByTestId("period-preliminary")).toHaveCount(0);
+  await logout(page);
+
+  // the Register User can set the clear date; the figures are disabled
+  await login(page, "ru1", "Brand-New-Pass-99");
+  await page.goto(`/register?account=${acct.id}&txn=${t.id}`);
+  await expect(page.getByTestId("finalized-note")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Void…" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Edit", exact: true }).last().click();
+  d = page.getByRole("dialog", { name: `Edit transaction #${t.id}` });
+  await expect(d.getByTestId("finalized-form")).toBeVisible();
+  for (const name of ["Transaction type", "Transaction date", "Allocation 1 Fiscal Year", "Allocation 1 Budget", "Allocation 1 Amount"]) {
+    await expect(d.getByLabel(name, { exact: true })).toBeDisabled();
+  }
+  await expect(d.getByLabel("Check #")).toBeDisabled();
+  await expect(d.getByLabel("Electronic payment (no physical check)")).toBeDisabled();
+  await page.screenshot({ path: "e2e-screenshots/txn-finalized.png" });
+  await d.getByLabel("Clear/Post date (blank = uncleared)").fill("2012-01-09");
+  await d.getByLabel("Description").fill("Hall, December");
+  await d.getByRole("button", { name: "Save" }).click();
+  await expect(d).toHaveCount(0);
+  expect((await (await page.request.get(`/api/transactions/${t.id}`)).json()).clear_date).toBe("2012-01-09");
+  await logout(page);
+
+  // reopened with a reason; the change is listed
+  await login(page, "bm1");
+  await page.goto(`/fiscal-years/${fy.id}`);
+  await page.getByRole("button", { name: "Reopen for changes…" }).click();
+  d = page.getByRole("dialog", { name: "Reopen FY2011 for changes" });
+  await d.getByLabel("Reason").fill("Hall refunded the check");
+  await d.getByRole("button", { name: "Reopen for changes" }).click();
+  await expect(page.getByTestId("fy-finalizations")).toContainText("No figure has changed");
+  await logout(page);
+  await login(page, "ru1", "Brand-New-Pass-99");
+  post = await apiAs(page);
+  expect((await post(`/api/transactions/${t.id}/void`, { reason: "Refunded", confirm_irreversible: true })).status()).toBe(200);
+  await logout(page);
+  await login(page, "bm1");
+  await page.goto(`/fiscal-years/${fy.id}`);
+  await expect(page.getByTestId("fy-finalizations")).toContainText("Hall refunded the check");
+  await expect(page.getByTestId("fy-finalizations").getByRole("row", { name: new RegExp(`#${t.id} `) })).toContainText("Voided. Was withdrawal $40.00");
+  await page.screenshot({ path: "e2e-screenshots/fy-reopened.png", fullPage: true });
+  await logout(page);
 });

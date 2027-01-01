@@ -66,7 +66,7 @@ transactions, bank accounts or any other financial record.**
 
 ### Budget Manager
 
-Plans and governs the money: creates Fiscal Years, approves and closes them; creates and changes budgets; manages bank
+Plans and governs the money: creates Fiscal Years, approves, finalizes and closes them; creates and changes budgets; manages bank
 accounts (and can see full account numbers) and Financial Institutions; reviews entity names; creates and manages
 events; creates organization reminders; resolves Fiscal Year review items; approves or rejects invoice write-offs.
 Sees the Register, invoices and the product catalog **but doesn't enter transactions or print checks**, so the person
@@ -121,7 +121,7 @@ User, so they also have those columns' ticks.
 | Set up checks, donation receipts, invoices and email (test prints only) | ✓ |   |   |   |   |   |   |   |
 | See budgets, Fiscal Years and the reports |   | ✓ |   | ✓ | ✓ |   |   | ✓ |
 | See the Register |   | ✓ |   | ✓ | ✓ |   | ✓ | ✓ |
-| Create, approve and close Fiscal Years |   | ✓ |   |   |   |   |   |   |
+| Create, approve, finalize and close Fiscal Years |   | ✓ |   |   |   |   |   |   |
 | Create and change budgets |   | ✓ |   |   |   |   |   |   |
 | Delete a budget of a Fiscal Year not yet approved |   |   | ✓ |   |   |   |   |   |
 | Change a non-register balance in a Closed year |   |   | ✓ |   |   |   |   |   |

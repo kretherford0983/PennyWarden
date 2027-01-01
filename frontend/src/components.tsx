@@ -255,7 +255,9 @@ export function BudgetState({ state }: { state: { code: string; icon: string; la
   );
 }
 
-export function FyStatus({ status }: { status: string }) {
+export function FyStatus({ status, finalized }: { status: string; finalized?: boolean }) {
+  // 2.7.1 (#729): finalized for reporting, not closed yet
+  if (finalized) return <span className="pill pill-finalized" title="Final for reporting; not closed yet">Finalized</span>;
   return <span className={`pill pill-${status.toLowerCase()}`}>{status.charAt(0) + status.slice(1).toLowerCase()}</span>;
 }
 

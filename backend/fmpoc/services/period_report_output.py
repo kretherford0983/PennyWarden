@@ -40,7 +40,10 @@ def title(rep: dict) -> str:
 
 
 def as_of(rep: dict) -> str:
-    return (f"Preliminary — as of {_d(rep['cutoff'])}" if rep["preliminary"] else f"As of {_d(rep['cutoff'])}")
+    if rep["preliminary"]:
+        return f"Preliminary — as of {_d(rep['cutoff'])}"
+    # 2.7.1 (#729): the Annual report of a year that is finalized for reporting or closed says so
+    return f"Final — as of {_d(rep['cutoff'])}" if rep["annual"] else f"As of {_d(rep['cutoff'])}"
 
 
 def file_stem(org: str, rep: dict) -> str:
@@ -88,7 +91,7 @@ def notes_lines(rep: dict) -> list[str]:
     lines = [f"Everything is as of {_d(rep['cutoff'])}: transactions dated later are not included."]
     if rep["preliminary"]:
         lines.append("Preliminary: the period" + (" or the Fiscal Year" if rep["annual"] else "")
-                     + " has not ended" + (" or is not closed" if rep["annual"] else "") + "; figures can still change.")
+                     + " has not ended" + (", or is neither closed nor finalized for reporting" if rep["annual"] else "") + "; figures can still change.")
     if not rep["annual"]:
         lines.append("Earlier quarters of the year are included only in the year-to-date figures.")
     subs = rep["highlights"]["sub_budgets_over"]
@@ -98,6 +101,43 @@ def notes_lines(rep: dict) -> list[str]:
     lines.append("Cash flow counts money in (deposits) and money out (withdrawals) of every register account; "
                  "transfers between accounts (Budget 0) are left out.")
     return lines
+
+
+# ------------------------------------------------------------------ 2.7.1 (#729): changes since finalized
+CHANGES_TITLE = "Changes since finalized"
+
+
+def changes_intro(rep: dict) -> str:
+    c = rep["changes"]
+    return (f"{rep['fiscal_year']['display_name']} was first finalized for reporting on {_d(c['first_finalized_on'])}. "
+            "It was then reopened, and the figures below changed. Reports produced before that don't include these changes.")
+
+
+def group_title(g: dict) -> str:
+    return f"Reopened {_d(g['reopened_on'])}" + (
+        f", finalized again {_d(g['finalized_again_on'])}" if g["finalized_again_on"] else "")
+
+
+def _totals_rows(rep: dict) -> list[list[str]]:
+    from .finalization import total_rows
+    return total_rows(rep["changes"], "the year" if rep["annual"] else rep["period"], _d(rep["cutoff"]))
+
+
+def _changes_pdf(rep: dict, W: float) -> list:
+    from .finalization import item_texts
+    f = [Spacer(1, 8), *heading(CHANGES_TITLE), P(changes_intro(rep), "body"), Spacer(1, 4)]
+    data = [_hdr(["Figure", "First finalized", "This report", "Difference"])]
+    data += [[P(r[0], "cell"), *[P(x, "cellr") for x in r[1:]]] for r in _totals_rows(rep)]
+    f.append(_table(data, [W - 3 * 1.3 * inch] + [1.3 * inch] * 3))
+    for g in rep["changes"]["groups"]:
+        f += [Spacer(1, 4), *heading(group_title(g), "h2"), P(f"Reason: {g['reason']}", "body")]
+        data = [_hdr(["What", "Change", "Effect on cash"])]
+        data[0][1] = P("Change", "cellb")
+        for i in g["items"]:
+            what, change, effect = item_texts(i)
+            data.append([P(what, "cell"), P(change, "cell"), P(effect, "cellr")])
+        f.append(_table(data, [2.3 * inch, W - 3.4 * inch, 1.1 * inch]))
+    return f
 
 
 # ------------------------------------------------------------------ PDF
@@ -184,6 +224,8 @@ def build_pdf(org: str, rep: dict) -> tuple[bytes, _AuditDoc]:
     if rep["commentary"]:
         f += [*heading("Commentary", "h2")]
         f += [P(par, "body") for par in rep["commentary"].split("\n") if par.strip()]
+    if rep.get("changes"):                     # 2.7.1 (#729, BR-FY-FINAL-006)
+        f += _changes_pdf(rep, W)
     # accounts
     f += [Spacer(1, 8), *heading("Accounts")]
     acc = rep["accounts"]
@@ -357,6 +399,8 @@ def build_pptx(org: str, rep: dict) -> bytes:
         deck._text(sl, x + Inches(0.2), Inches(4.1), Inches(w - 0.6), Inches(0.9), v, size=24, bold=True)
         deck._text(sl, x + Inches(0.2), Inches(5.05), Inches(w - 0.6), Inches(0.6), c, size=12, color=deck.C.GREY)
     deck._notes(sl, ([f"Commentary: {rep['commentary']}"] if rep["commentary"] else []) + notes_lines(rep))
+    if rep.get("changes"):                     # 2.7.1 (#729, BR-FY-FINAL-006)
+        _changes_slides(prs, blank, rep)
     # 2. accounts
     acc = rep["accounts"]
     rows = [[f"{a['name']} ({a['number']})", _m(a["start"]), _m(a["end"]), _m(a["change"]),
@@ -482,6 +526,32 @@ def build_pptx(org: str, rep: dict) -> bytes:
     out = io.BytesIO()
     prs.save(out)
     return out.getvalue()
+
+
+def _short(s: str, n: int) -> str:
+    return s if len(s) <= n else s[:n - 1].rstrip() + "…"
+
+
+def _changes_slides(prs, blank, rep: dict) -> None:
+    """2.7.1 (#729): the totals then and now, and the changes (six a slide; the notes have their full text)."""
+    from .finalization import item_texts
+    c = rep["changes"]
+    sl = prs.slides.add_slide(blank)
+    deck._title(sl, CHANGES_TITLE, f"First finalized {_d(c['first_finalized_on'])} · {c['count']} change{'s' if c['count'] != 1 else ''} since")
+    deck._table(sl, Inches(0.6), Inches(1.7), Inches(12.1), [["Figure", "First finalized", "This report", "Difference"]] + _totals_rows(rep),
+                [5.5, 2.2, 2.2, 2.2], {1, 2, 3}, size=14)
+    reasons = [f"{group_title(g)}: {g['reason']}" for g in c["groups"]]
+    deck._text(sl, Inches(0.6), Inches(4.4), Inches(12.1), Inches(2.4), [_short(r, 160) for r in reasons[:5]]
+               + ([f"and {len(reasons) - 5} more reopenings (see the notes)"] if len(reasons) > 5 else []), size=14, color=deck.C.TEXT)
+    deck._notes(sl, [changes_intro(rep)] + reasons)
+    for g in c["groups"]:
+        full = [item_texts(i) for i in g["items"]]
+        for k, part in enumerate(deck._chunks(full, 6)):
+            sl = prs.slides.add_slide(blank)
+            deck._title(sl, CHANGES_TITLE + (" (continued)" if k else ""), group_title(g))
+            deck._table(sl, Inches(0.6), Inches(1.7), Inches(12.1), [["What", "Change", "Effect on cash"]]
+                        + [[_short(w, 90), _short(x, 190), e] for w, x, e in part], [3.9, 6.5, 1.7], {2}, size=12)
+            deck._notes(sl, [f"Reason: {g['reason']}"] + [f"{w}: {x}" + (f" (effect on cash {e})" if e else "") for w, x, e in part])
 
 
 def _add_net_line(chart, values: list[float]) -> None:

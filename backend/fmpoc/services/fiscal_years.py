@@ -25,7 +25,8 @@ def snapshot(fy: FiscalYear) -> dict:
             "exception_confirmed": fy.exception_confirmed,
             "approval_no_attachment": bool(fy.approval_no_attachment),
             "approval_no_attachment_reason": fy.approval_no_attachment_reason,
-            "approved_requirements": fy.approved_requirements, "closed_requirements": fy.closed_requirements}
+            "approved_requirements": fy.approved_requirements, "closed_requirements": fy.closed_requirements,
+            "finalized_at": fy.finalized_at, "finalized_by_user_id": fy.finalized_by_user_id}      # 2.7.1 (#729)
 
 
 def out(fy: FiscalYear) -> dict:
@@ -33,6 +34,8 @@ def out(fy: FiscalYear) -> dict:
             "end_date": fy.end_date.isoformat(),
             "approved_at": fy.approved_at.isoformat() if fy.approved_at else None,
             "closed_at": fy.closed_at.isoformat() if fy.closed_at else None,
+            "finalized_at": fy.finalized_at.isoformat() if fy.finalized_at else None,
+            "finalized": fy.finalized_at is not None and fy.status != "CLOSED",
             "created_at": fy.created_at.isoformat() if fy.created_at else None,
             # 2.7.0 (#673, BR-REQDOC-003): what the year was approved / closed without, in plain words
             "approved_relaxed": required_docs.relaxed_lines(fy.approved_requirements, "approved"),
@@ -420,6 +423,8 @@ def close(db: Session, ctx, fy: FiscalYear, confirm_reviewed: bool) -> FiscalYea
                        warnings=[{"code": "CLOSE_REVIEWED", "message": "Closure is irreversible.", "details": {}},
                                  *check["warnings"]])
     before = snapshot(fy)
+    from . import finalization
+    finalization.on_close(db, ctx, fy)                      # 2.7.1 (#729, BR-FY-FINAL-007)
     fy.status = "CLOSED"
     fy.closed_at = utcnow()
     fy.closed_by_user_id = ctx.user.id
