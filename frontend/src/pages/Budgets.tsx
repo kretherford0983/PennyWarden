@@ -56,17 +56,18 @@ export default function Budgets() {
             {fys.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
           </select>
         </Field>
-        {manage && fy && fy.status !== "CLOSED" ? <button className="primary" onClick={() => setModal({ kind: "create" })}>New budget</button> : null}
+        {manage && fy && fy.status !== "CLOSED" && !fy.finalized ? <button className="primary" onClick={() => setModal({ kind: "create" })}>New budget</button> : null}
         {manage && fy ? <button onClick={() => setModal({ kind: "import-history" })} title="Budgeted and actual figures of years before PennyWarden, from a CSV file">Import earlier years…</button> : null}
         {fys.length ? <button onClick={() => setModal({ kind: "former" })} title="Budgets as they were in your earlier spreadsheets, with their years">Before PennyWarden…</button> : null}
       </div>
       <ErrorBox error={err} />
       {!fys.length ? <p className="muted">No Fiscal Years exist yet.</p> : null}
       {fy?.status === "CLOSED" ? <div className="alert info">{fy.display_name} is closed; budgets are read-only.</div> : null}
+      {fy?.finalized ? <div className="alert info">{fy.display_name} is finalized for reporting; budgets are read-only unless it is reopened for changes on the Fiscal Year page.</div> : null}
       {tree ? (
         <>
-          <BudgetSection title="Income" rows={tree.income} summary={tree.income_summary} fyStatus={fy.status} actions={actions} registerLinks onHistory={(r) => setModal({ kind: "history", row: r })} historyForAll={manage} />
-          <BudgetSection title="Expense" rows={tree.expense} summary={tree.expense_summary} fyStatus={fy.status} actions={actions} registerLinks onHistory={(r) => setModal({ kind: "history", row: r })} historyForAll={manage} />
+          <BudgetSection title="Income" rows={tree.income} summary={tree.income_summary} fyStatus={fy.finalized ? "CLOSED" : fy.status} actions={actions} registerLinks onHistory={(r) => setModal({ kind: "history", row: r })} historyForAll={manage} />
+          <BudgetSection title="Expense" rows={tree.expense} summary={tree.expense_summary} fyStatus={fy.finalized ? "CLOSED" : fy.status} actions={actions} registerLinks onHistory={(r) => setModal({ kind: "history", row: r })} historyForAll={manage} />
           <GrossBudgetNote />
           {tree.budget_zero ? (
             <p className="muted">Protected Budget 0 (non-budget activity such as transfers): inflows {money(tree.budget_zero.inflow)} · outflows {money(tree.budget_zero.outflow)}</p>

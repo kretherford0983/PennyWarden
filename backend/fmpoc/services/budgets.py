@@ -102,6 +102,9 @@ def state(b: Budget) -> dict:
 def _fy_editable(fy: FiscalYear) -> None:
     if fy.status == "CLOSED":
         raise conflict("FISCAL_YEAR_CLOSED", "The Fiscal Year is closed; its budgets are immutable.")
+    from .finalization import is_finalized, locked_error        # 2.7.1 (#729, BR-FY-FINAL-002)
+    if is_finalized(fy):
+        raise locked_error(fy, "its budgets")
 
 
 def _editable(db: Session, b: Budget, fy: FiscalYear) -> None:
@@ -780,7 +783,7 @@ def with_sub_budgets(db: Session, b: Budget) -> set[int]:
 
 def selectable(db: Session, ws_id: int, fy: FiscalYear, txn_type: str | None) -> list[dict]:
     """Leaf budgets eligible for new allocations (BR-019/020/025/050)."""
-    if fy.status == "CLOSED":
+    if fy.status == "CLOSED" or fy.finalized_at is not None:
         return []
     btype = {"DEPOSIT": "INCOME", "WITHDRAWAL": "EXPENSE"}.get(txn_type or "")
     budgets = list(db.scalars(select(Budget).where(Budget.fiscal_year_id == fy.id, Budget.status != "DELETED")

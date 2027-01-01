@@ -2,10 +2,28 @@
 
 Versions are `Breaking.Major.Minor` from 1.6.0 (docs/branching.md).
 
-## 2.7.0 — unreleased
-The monthly dependency update, React 19 and TypeScript 7, Required documentation settings, and reminder
-improvements: more repeat patterns, web links, editing after resolving, attachments when resolving, and a repeating
-reminder's budget link following into the next Fiscal Year.
+## 2.7.1 — unreleased
+Reports can be final before the year is closed.
+
+### Fiscal Years
+- **Finalize for Reporting** (#729). When a year is over but can't be closed yet, for example because the audit is later in the
+  month, a Budget Manager can finalize it from its page. Its Annual report and presentation then say *Final* instead of
+  *Preliminary*. Amounts, budgets, dates, types, check numbers and invoice numbers are locked and nothing new can be recorded in
+  the year; notes, descriptions, entities, clear dates and attachments stay open.
+- **Reopen for changes** (#729) unlocks a finalized year, with a reason that goes to the audit log. Later Quarterly, Annual, Audit
+  and Close reports then have a **Changes since finalized** section or slide: the totals before and after, and every changed
+  figure since the year was first finalized.
+- The Annual report of a closed year now says *Final* too.
+- Database: migration `0098_finalize_for_reporting`.
+
+### Reports
+- In the Audit and Close reports, *Balance changed after close* printed an unreadable character between the old and the new
+  balance. It now reads "to".
+
+## 2.7.0 — 2026-12-31
+A new-year release: easier budget planning for the next year (moving, renumbering and rejecting budgets), a setup in short steps,
+a choice of which documents are required, more ways to repeat and complete reminders, clearer board reports, and the monthly
+dependency update with React 19 and TypeScript 7.
 
 ### Setup
 - **The first start is now a few short steps, one topic each** (#683), so each choice gets read: Welcome (or restore a

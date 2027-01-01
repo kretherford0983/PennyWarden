@@ -24,6 +24,8 @@ ACTION_LABELS = {
     "MFA_TRUSTED_BROWSER_ADDED": "Browser trusted for two-step", "MFA_TRUSTED_BROWSER_REVOKED": "Trusted browser removed",
     "FY_APPROVAL_NO_ATTACHMENT_SET": "Fiscal Year approval marked as having no document",
     "FY_APPROVAL_NO_ATTACHMENT_CLEARED": "Fiscal Year approval 'no document' mark cleared",
+    "FISCAL_YEAR_FINALIZED": "Fiscal Year finalized for reporting",       # 2.7.1 (#729)
+    "FISCAL_YEAR_REOPENED": "Fiscal Year reopened for changes",
     "CHECK_NUMBERS_CONFIRMED_NOT_MISSING": "Missing check numbers confirmed",
     "TRANSACTION_CREATED_AS_VOID": "Transaction recorded as void",
     "CHECK_HANDWRITTEN": "Check written by hand recorded", "CHECK_SPOILED": "Check marked spoiled",

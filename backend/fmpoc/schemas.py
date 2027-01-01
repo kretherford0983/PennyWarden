@@ -224,6 +224,16 @@ class ApprovalNoAttachmentIn(In):
     reason: OptStr(500) = None
 
 
+class FiscalYearFinalizeIn(In):
+    """2.7.1 (#729): Finalize for Reporting."""
+    confirm: bool = False
+
+
+class FiscalYearReopenIn(In):
+    """2.7.1 (#729): Reopen for changes - the reason is required."""
+    reason: OptStr(500) = None
+
+
 class FiscalYearCloseIn(In):
     confirm_reviewed: bool
     confirmations: Confirmations = []

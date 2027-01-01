@@ -42,15 +42,21 @@ def quarters(fy: FiscalYear) -> list[tuple[str, dt.date, dt.date]]:
     return out
 
 
+def fy_status(fy: FiscalYear) -> str:
+    """Draft, Approved, Finalized (2.7.1, #729) or Closed."""
+    return "Finalized" if fy.finalized_at is not None and fy.status != "CLOSED" else fy.status.title()
+
+
 def fy_label(fy: FiscalYear) -> str:
     """BR-FY-VIS-003: identity first, status as an optional suffix."""
-    return f"{fy.display_name} — {fy.status.title()}"
+    return f"{fy.display_name} — {fy_status(fy)}"
 
 
 def fy_brief(fy: FiscalYear | None) -> dict | None:
     if fy is None:
         return None
     return {"id": fy.id, "display_name": fy.display_name, "status": fy.status, "label": fy_label(fy),
+            "finalized": fy.finalized_at is not None and fy.status != "CLOSED",        # 2.7.1 (#729)
             "start_date": fy.start_date.isoformat(), "end_date": fy.end_date.isoformat()}
 
 

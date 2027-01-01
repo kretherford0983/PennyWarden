@@ -28,6 +28,7 @@ code, .code { font-family: ui-monospace, Consolas, monospace; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); cursor: pointer; }
 button:disabled { opacity: .5; cursor: not-allowed; }
+input:disabled:not([type=checkbox], [type=radio]), select:disabled, textarea:disabled { background: var(--grey-bg); color: var(--muted); cursor: not-allowed; }   /* 2.7.1 (#729) */
 button.primary { background: var(--primary); color: var(--primary-text); border-color: var(--primary); }
 button.danger { color: var(--danger); border-color: var(--danger); }
 button.primary.danger { background: var(--danger); color: #fff; }
@@ -131,6 +132,7 @@ tr.child td.indent { padding-left: 28px; }
 .pill { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); vertical-align: middle; }
 .pill-draft { background: var(--yellow-bg); color: var(--yellow-fg); }
 .pill-approved { background: var(--green-bg); color: var(--green-fg); }
+.pill-finalized { background: var(--info-bg); }   /* 2.7.1 (#729) */
 .pill-closed { background: var(--grey-bg); color: var(--muted); }
 .badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 4px; margin: 0 4px; }
 .badge.red { background: var(--red-bg); color: var(--red-fg); }

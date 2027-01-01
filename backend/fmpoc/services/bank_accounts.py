@@ -437,6 +437,10 @@ def _check_date(db: Session, ctx, a: BankAccount, d: dt.date, field: str = "as_o
     if a.opening_balance_date and d < a.opening_balance_date and not before_pw:
         raise validation("The balance date cannot be before the account's opening balance date.", field)
     from .common import covering_fiscal_years
+    from .finalization import is_finalized, locked_error
+    for f in covering_fiscal_years(db, a.workspace_id, d):
+        if is_finalized(f):                                 # 2.7.1 (#729, BR-FY-FINAL-002)
+            raise locked_error(f, "an account balance dated in it")
     closed = [f for f in covering_fiscal_years(db, a.workspace_id, d) if f.status == "CLOSED"]
     if closed and not ctx.has(CLOSED_YEAR_PERMISSION):
         raise conflict("FISCAL_YEAR_CLOSED", f"{closed[0].display_name} is closed; its balances cannot change.")

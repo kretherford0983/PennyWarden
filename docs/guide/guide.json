@@ -110,6 +110,11 @@
           "summary": "Budget Managers: locking the year's budgets."
         },
         {
+          "id": "finalize-for-reporting",
+          "title": "Finalizing a year for its reports",
+          "summary": "Budget Managers: final reports before the year can be closed, and reopening for changes."
+        },
+        {
           "id": "close-fiscal-year",
           "title": "Closing a Fiscal Year",
           "summary": "Budget Managers: what must be done first and what closing does."
