@@ -1,3 +1,6 @@
+If the reports have to go out before the year can be closed, use
+[Finalize for Reporting](finalize-for-reporting.md) first.
+
 **Close Fiscal Year…** is refused while:
 - the year is not Approved;
 - any budget is unlocked;

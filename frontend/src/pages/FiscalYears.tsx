@@ -34,7 +34,7 @@ export default function FiscalYears() {
           {list.map((f) => (
             <tr key={f.id}>
               <td><Link to={`/fiscal-years/${f.id}`}>{f.display_name}</Link></td>
-              <td>{f.start_date}</td><td>{f.end_date}</td><td><FyStatus status={f.status} /></td>
+              <td>{f.start_date}</td><td>{f.end_date}</td><td><FyStatus status={f.status} finalized={f.finalized} /></td>
             </tr>
           ))}
         </tbody>

@@ -38,7 +38,7 @@ export default function Dashboard() {
       <section className="card">
         <h2>Current Fiscal Year</h2>
         {fy ? (
-          <p><Link to={`/fiscal-years/${fy.id}`}>{fy.display_name}</Link> <FyStatus status={fy.status} /> {fy.start_date} – {fy.end_date}</p>
+          <p><Link to={`/fiscal-years/${fy.id}`}>{fy.display_name}</Link> <FyStatus status={fy.status} finalized={fy.finalized} /> {fy.start_date} – {fy.end_date}</p>
         ) : (
           <p className="muted">No Fiscal Year configured.</p>
         )}

@@ -668,7 +668,7 @@ def credit_sources(db: Session, ws_id: int, customer_id: int, exclude_invoice_id
             continue
         lines = sorted(((link, a, t) for link, a, t in _live_links(db, i.id) if link.kind == "OVERPAYMENT"),
                        key=lambda x: (x[2].transaction_date, x[1].id))
-        usable = [(link, a, t) for link, a, t in lines if t.status == "ACTIVE" and not reg.is_closed_protected(db, t)]
+        usable = [(link, a, t) for link, a, t in lines if t.status == "ACTIVE" and not reg.figures_locked(db, t)]
         out.append({"invoice": i, "amount": f["refundable"], "lines": usable, "first": lines[0][2].transaction_date
                     if lines else dt.date.max, "usable": min(f["refundable"], sum(a.amount_cents for _l, a, _t in usable))})
     out.sort(key=lambda x: (x["first"], x["invoice"].id))
@@ -960,7 +960,7 @@ def candidates(db: Session, ctx, i: Invoice) -> list[dict]:
     for a in db.scalars(q):
         if linked is None:
             linked = set()
-        if linked_allocations(db, [a.id]) or reg.is_closed_protected(db, a.transaction):
+        if linked_allocations(db, [a.id]) or reg.figures_locked(db, a.transaction):
             continue
         e = db.get(Entity, a.entity_id or a.transaction.parent_entity_id) if (a.entity_id or a.transaction.parent_entity_id) else None
         out.append({"allocation_id": a.id, "transaction_id": a.transaction_id, "date": a.transaction.transaction_date.isoformat(),

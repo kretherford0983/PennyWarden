@@ -468,7 +468,7 @@ function PeriodReport({ fys, initial, onRun, actions }: BodyProps) {
           </select>
         </Field>
       </div>
-      {sel?.preliminary ? <p className="hint" data-testid="period-preliminary">{sel.id === "ANNUAL" ? "The Fiscal Year has not ended or is not closed yet" : "This quarter has not ended yet"}:
+      {sel?.preliminary ? <p className="hint" data-testid="period-preliminary">{sel.id === "ANNUAL" ? "The Fiscal Year has not ended, or is neither closed nor finalized for reporting" : "This quarter has not ended yet"}:
         the report is marked <b>Preliminary</b>, as of {sel.id === "ANNUAL" && today > sel.end_date ? sel.end_date : today}.</p> : null}
       {opts && !opts.prior_fiscal_year ? <p className="hint">No earlier Fiscal Year: the prior-year columns are left out.</p> : null}
       <Field label="Commentary (optional)" hint="Printed on the first page of the report and placed in the presentation's speaker notes.">
