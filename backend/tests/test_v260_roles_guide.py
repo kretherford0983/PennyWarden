@@ -23,7 +23,7 @@ ROWS = {"Manage users and roles": "users.manage", "See the list of users": "user
         "Turn optional modules on or off": "modules.manage",
         "Set up checks, donation receipts, invoices and email (test prints only)": "checks.setup",
         "See budgets, Fiscal Years and the reports": "financial.view", "See the Register": "register.view",
-        "Create, approve and close Fiscal Years": "fiscal_year.manage", "Create and change budgets": "budget.manage",
+        "Create, approve, finalize and close Fiscal Years": "fiscal_year.manage", "Create and change budgets": "budget.manage",
         "Delete a budget of a Fiscal Year not yet approved": "budget.delete",
         "Change a non-register balance in a Closed year": "bank_account.closed_year",
         "Manage bank accounts and see full account numbers": "bank_account.manage",

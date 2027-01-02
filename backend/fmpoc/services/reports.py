@@ -47,7 +47,7 @@ from . import fundraisers as fsvc
 from . import register as reg
 from . import branding
 from .attachments import DISPLAY_ORDER, path_for
-from .common import budget_label
+from .common import budget_label, fy_status
 from .documentation import review as documentation_review
 from .fiscal_years import closure_check
 
@@ -695,6 +695,30 @@ def _id_list(ids: list[int], limit: int = 60) -> str:
 FY_DOC_LABELS = {"APPROVAL": "Approval document", "AUDIT_SIGNOFF": "Audit Signoff", "UNSPECIFIED": "Other document"}
 
 
+def _changes_section(db: Session, ctx, fy: FiscalYear) -> list:
+    """2.7.1 (#729): what changed since the year was first finalized for reporting. Always the whole year, all accounts."""
+    from . import finalization
+    c = finalization.changes(db, ctx, fy)
+    if c is None:
+        return []
+    f = [Spacer(1, 6), PM("Changes since finalized", "h2"),
+         P(f"The Fiscal Year was first finalized for reporting on {c['first_finalized_at'][:10]}, then reopened, and these figures "
+           "changed (the whole year, all accounts). Reports produced before that don't include the changes.", "small"), Spacer(1, 2)]
+    data = [[PM(f"<b>{h}</b>", "cell") for h in ("Figure", "First finalized", "Now", "Difference")]]
+    data += [[P(r[0], "cell"), *[P(x, "cellr") for x in r[1:]]] for r in finalization.total_rows(c, "the year", str(fy.end_date))]
+    f.append(_grid(data, [3.1 * inch, 1.3 * inch, 1.3 * inch, 1.3 * inch]))
+    for g in c["groups"]:
+        again = f", finalized again {g['finalized_again_at'][:16].replace('T', ' ')} UTC" if g["finalized_again_at"] else ""
+        f += [Spacer(1, 4), P(f"Reopened {g['reopened_at'][:16].replace('T', ' ')} UTC by {g['reopened_by'] or '?'}{again}. "
+                              f"Reason: {g['reason']}", "body"), Spacer(1, 2)]
+        data = [[PM(f"<b>{h}</b>", "cell") for h in ("What", "Change", "Effect on cash")]]
+        for i in g["items"]:
+            what, change, effect = finalization.item_texts(i)
+            data.append([P(what, "cell"), P(change, "cell"), P(effect, "cellr")])
+        f.append(_grid(data, [2.2 * inch, 3.7 * inch, 1.1 * inch]))
+    return f
+
+
 @branding.themed
 def build_audit_report(db: Session, ctx, settings, fy: FiscalYear, account_id: int | None = None,
                        include_void: bool = True, layout: str = "audit", signature=None,
@@ -748,9 +772,11 @@ def build_audit_report(db: Session, ctx, settings, fy: FiscalYear, account_id: i
                PM(report_name, "cover_title"), Spacer(1, 6),
                PM(f"Fiscal Year {escape(fy.display_name)}", "cover_sub"),
                PM(f"{_long_date(fy.start_date)} – {_long_date(fy.end_date)}", "cover_sub"), Spacer(1, 1.2 * inch),
-               _kv([("Fiscal Year status", fy.status.title()),
+               _kv([("Fiscal Year status", fy_status(fy)),
                     ("Approved", f"{fy.approved_at:%Y-%m-%d %H:%M} UTC by {users.get(fy.approved_by_user_id, '?')}"
                      if fy.approved_at else "—"),
+                    *([("Finalized for reporting", f"{fy.finalized_at:%Y-%m-%d %H:%M} UTC by {users.get(fy.finalized_by_user_id, '?')}")]
+                      if fy.finalized_at else []),                                      # 2.7.1 (#729)
                     ("Closed", f"{fy.closed_at:%Y-%m-%d %H:%M} UTC by {users.get(fy.closed_by_user_id, '?')}"
                      if fy.closed_at else "—"),
                     ("Accounts", scope),
@@ -836,9 +862,10 @@ def build_audit_report(db: Session, ctx, settings, fy: FiscalYear, account_id: i
             b, a = c["before"] or {}, c["after"] or {}
             what = (f"{money(a.get('balance'))} as of {a.get('as_of_date')}" if c["action"] == "ADD" else
                     f"{money(b.get('balance'))} as of {b.get('as_of_date')}" + (
-                        f" → {money(a.get('balance'))} as of {a.get('as_of_date')}" if c["action"] == "CORRECT" else ""))
+                        f" to {money(a.get('balance'))} as of {a.get('as_of_date')}" if c["action"] == "CORRECT" else ""))
             f.append(P(f"• {c['changed_at'][:16].replace('T', ' ')} UTC by {c['changed_by'] or '?'} — {c['account']}: "
                        f"{word.get(c['action'], c['action'])} {what}. Reason: {c['reason']}", "body"))
+    f += _changes_section(db, ctx, fy)                  # 2.7.1 (#729, BR-FY-FINAL-006)
     f += [Spacer(1, 8), PM("Documentation review", "h2"),
           P("A transaction is documented when it has an attachment or is marked 'no attachment will be provided' with a "
             "reason. When the transaction itself has neither, every allocation (child) must have an attachment or its "

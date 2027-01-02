@@ -30,7 +30,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from .. import audit
-from ..models import (Donation, Attachment, AuditEvent, BankAccount, BankAccountBalance, FiscalYearBalanceChange, Budget, BudgetHistoryEntry, BudgetInclusion, BudgetProjectionChoice, CheckAccount, FormerBudget,
+from ..models import (Donation, Attachment, AuditEvent, BankAccount, BankAccountBalance, FiscalYearBalanceChange, FiscalYearFinalization, Budget, BudgetHistoryEntry, BudgetInclusion, BudgetProjectionChoice, CheckAccount, FormerBudget,
                       CheckDocument, CheckNumberAcknowledgement, CheckPrinterSetting, CheckSigner, CheckStyle, DonationDetail, DonationLine,
                       DonationReceipt, DonationSettings, DonationStatement, Entity,
                       FiscalYear, FiscalYearReview, Fundraiser, FundraiserBucket, FundraiserBucketCategory, FundraiserBucketLine, FundraiserBudget, FundraiserProceedsLine,
@@ -50,7 +50,7 @@ COOLDOWN = dt.timedelta(hours=24)
 WIPE = (InvoicePayment,   # 2.4.0 (#254): before the allocations it references
         DonationStatement, DonationReceipt, DonationDetail, DonationLine, Donation, FundraiserProceedsLine, FundraiserBucketLine, FundraiserLineContributor, FundraiserClassification, FundraiserExclusion, FiscalYearReview, Attachment,
         TransactionAllocation, RegisterTransaction, CheckNumberAcknowledgement, CheckAccount, CheckPrinterSetting,
-        FiscalYearBalanceChange, BankAccountBalance, BankAccount, FundraiserBucket, FundraiserBucketCategory, FundraiserBudget, Fundraiser, FundraiserSeriesResult,
+        FiscalYearFinalization, FiscalYearBalanceChange, BankAccountBalance, BankAccount, FundraiserBucket, FundraiserBucketCategory, FundraiserBudget, Fundraiser, FundraiserSeriesResult,
         FundraiserSeries, FundraiserFyReportNote, BudgetProjectionChoice, BudgetInclusion, BudgetHistoryEntry, FormerBudget,
         EmailLog,                                                                    # 2.4.0 (#249): before invoices
         InvoiceRevision, InvoiceLine, Invoice, InvoiceBatch,                         # 2.4.0 (#253, #248): invoices

@@ -34,6 +34,29 @@ requirements that pull against each other.
 
 ## 1a. Change requests after the benchmark baseline
 
+**2.7.1 — Finalize for Reporting (#729, decided with Kyle 2027-01-01).** A year that is final for its reports before the audit
+lets it be closed. `services/finalization.py`; migration `0098_finalize_for_reporting` (`fiscal_year.finalized_at`, table
+`fiscal_year_finalization`). The year's `status` stays `APPROVED`; `finalized` is in the Fiscal Year answers. Closed years keep
+their own rules (BR-012, BR-057).
+- **BR-FY-FINAL-001** `POST /api/fiscal-years/{id}/finalize` (`fiscal_year.manage`): Approved, end date passed
+  (`routers.fiscal_years._today()`), no unlocked budgets or invalid allocations (409 `FINALIZE_BLOCKED`). Uncleared
+  transactions, open reviews and non-register accounts without a balance on the last day are warnings.
+- **BR-FY-FINAL-002** the lock is one `before_flush` guard on every session (`install_guard`, set in `db.make_session_factory`):
+  409 `FISCAL_YEAR_FINALIZED` for a new or changed figure of the year. A transaction belongs to it by its date **or** by a line's
+  budget. Guarded: `TXN_FIELDS`, `ALLOC_FIELDS`, `BUDGET_FIELDS`, `BALANCE_FIELDS`, `OPENING_FIELDS`, `EVENT_FIELDS`, and the rows that
+  tie a line to an event or an invoice (`LINE_LINKS`). **A new column that a Fiscal Year report prints as a figure belongs in
+  these lists.** Bulk `UPDATE` statements bypass the guard; none touch these tables.
+- **BR-FY-FINAL-003** everything else stays editable with its usual rules (notes, descriptions, Entity, Clear/Post Date,
+  attachments, year documents, donation receipts, an event's later proceeds in the next year).
+- **BR-FY-FINAL-004** `POST .../reopen` with a reason.
+- **BR-FY-FINAL-005** changes BR-110: the Annual report is *Final* when the year is finalized or Closed, *Preliminary* otherwise.
+- **BR-FY-FINAL-006** each finalization stores the year's `figures` (JSON); `changes` compares consecutive states, one group per
+  reopening, from the first finalization on. Entity and budget names are shown but never compared, except a renamed budget. A
+  period report filters by its cutoff; the Audit and Close reports always show the whole year and all accounts.
+- **BR-FY-FINAL-007** closing a year that was reopened records its figures once more, so later changes to other years can't
+  alter the list.
+- ACs **AC-FY-FINAL-001..005** in `tests/test_v271_finalize.py`; E2E *#729*. Guide: new page *Finalizing a year for its reports*.
+
 **CR-001 (requested by the product owner, v1.1.1): correct the Transaction Date of a VOID transaction.**
 This deliberately relaxes BR-066/BR-069 and the docs/05 statement that voiding "prevents future financial edits"
 for one field only. Rationale: a zero-dollar VOID accountability record created with the default (today's) date

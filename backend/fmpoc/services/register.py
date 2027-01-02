@@ -172,6 +172,7 @@ def out(db: Session, t: RegisterTransaction, running_balance: int | None = None)
         "withdrawal": fmt(total) if t.transaction_type == "WITHDRAWAL" else None,
         "running_balance": fmt(running_balance) if running_balance is not None else None,
         "cleared": t.clear_date is not None, "closed_fiscal_year_protected": closed,
+        "finalized_fiscal_year": None if closed else finalized_year(db, t),        # 2.7.1 (#729)
         "clearable_after_close": closed and clearable_after_close(db, t),      # 2.7.0 (#673)
         "zero_dollar_void": is_zero_dollar_void(t),
         "transfer": _transfer_info(db, t),
@@ -222,6 +223,18 @@ def is_closed_protected(db: Session, t: RegisterTransaction) -> bool:
     return False
 
 
+def finalized_year(db: Session, t: RegisterTransaction) -> dict | None:
+    """2.7.1 (#729): the finalized (not closed) Fiscal Year that locks this transaction's figures, if any."""
+    from . import finalization
+    years = finalization.finalized_years(db, t.workspace_id)
+    return fy_brief(finalization.year_of(years, t)) if years else None
+
+
+def figures_locked(db: Session, t: RegisterTransaction) -> bool:
+    """Its amounts and budgets can't change: a Closed or a finalized Fiscal Year."""
+    return is_closed_protected(db, t) or finalized_year(db, t) is not None
+
+
 def clearable_after_close(db: Session, t: RegisterTransaction) -> bool:
     """2.7.0 (#673, BR-REQDOC-004): a transaction left uncleared when its Fiscal Year was closed under a relaxed
     "Uncleared Transactions" setting can still get its clear date (only that)."""
@@ -245,7 +258,7 @@ def clear_after_close(db: Session, ctx, t: RegisterTransaction, clear_date: dt.d
 
 def natural_fy_info(db: Session, ws_id: int, d: dt.date) -> dict:
     covering = covering_fiscal_years(db, ws_id, d)
-    open_cov = [f for f in covering if f.status != "CLOSED"]
+    open_cov = [f for f in covering if f.status != "CLOSED" and f.finalized_at is None]
     closest = closest_fiscal_year(db, ws_id, d) if not covering else None
     return {"date": d.isoformat(), "covering": [fy_brief(f) for f in covering],
             "ambiguous": len(open_cov) > 1,
@@ -290,7 +303,7 @@ def _plan_allocations(db: Session, ctx, *, txn_type: str, txn_date: dt.date, par
     if not allocs_in:
         raise validation("At least one allocation is required.", "allocations")
     covering = covering_fiscal_years(db, ctx.workspace_id, txn_date)
-    open_cov = [f for f in covering if f.status != "CLOSED"]
+    open_cov = [f for f in covering if f.status != "CLOSED" and f.finalized_at is None]
     warnings: list[Warning_] = []
     plans: list[_Plan] = []
     seen_ids = set()

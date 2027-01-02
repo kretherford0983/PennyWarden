@@ -37,6 +37,7 @@ Creating, approving and closing the years your budgets cover.
 - [Creating a Fiscal Year](fiscal-years/create-fiscal-year.md) — Budget Managers: a new year, optionally with last year's budgets.
 - [The Fiscal Year page](fiscal-years/fiscal-year-page.md) — Budgets by quarter, documents, the documentation review and closure readiness.
 - [Approving a Fiscal Year](fiscal-years/approve-fiscal-year.md) — Budget Managers: locking the year's budgets.
+- [Finalizing a year for its reports](fiscal-years/finalize-for-reporting.md) — Budget Managers: final reports before the year can be closed, and reopening for changes.
 - [Closing a Fiscal Year](fiscal-years/close-fiscal-year.md) — Budget Managers: what must be done first and what closing does.
 - [Planning the next year](fiscal-years/planning-sheet.md) — The planning sheet for the budget meeting.
 - [Presenting the budget](fiscal-years/budget-proposal.md) — Budget Managers: the budget proposal report and presentation for approval.

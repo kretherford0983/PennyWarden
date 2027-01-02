@@ -225,6 +225,7 @@ function TxnDetail({ t, manage, canPrintChecks, paymentDocuments, onPrintCheck, 
   const [err, setErr] = useState<unknown>(null);
   const [clearing, setClearing] = useState(false);     // 2.7.0 (#673)
   const editable = manage && t.status === "ACTIVE" && !t.closed_fiscal_year_protected;
+  const fin = t.finalized_fiscal_year;                 // 2.7.1 (#729): its figures are locked, the rest stays editable
   const addNote = async (e: FormEvent) => {
     e.preventDefault();
     try { await api.post(`/api/transactions/${t.id}/notes`, { note }); setNote(""); onChanged(); } catch (x) { setErr(x); }
@@ -245,6 +246,7 @@ function TxnDetail({ t, manage, canPrintChecks, paymentDocuments, onPrintCheck, 
         {t.no_attachment ? <><dt>Documentation</dt><dd>No attachment will be provided{t.no_attachment_reason ? `: ${t.no_attachment_reason}` : ""}</dd></> : null}
         {t.closed_fiscal_year_protected ? <><dt>Protection</dt><dd>Affects a Closed Fiscal Year – financial fields are immutable.{t.clearable_after_close
           ? " It was uncleared when the year was closed (allowed by the organization's settings), so its Clear/Post Date can still be set." : ""}</dd></> : null}
+        {fin ? <><dt>Protection</dt><dd data-testid="finalized-note">{fin.display_name} is finalized for reporting: notes, descriptions, the entity, the clear date and attachments can change; amounts, budgets, dates, numbers and the type can't.</dd></> : null}
       </dl>
       <table className="table compact">
         <thead><tr><th>Fiscal Year</th><th>Budget</th><th>Entity</th><th>Invoice #</th><th>Description</th><th className="num">Amount</th><th>Review</th><th>Notes</th><th>Docs</th></tr></thead>
@@ -264,7 +266,7 @@ function TxnDetail({ t, manage, canPrintChecks, paymentDocuments, onPrintCheck, 
       <div className="actions left">
         {editable ? <button onClick={onEdit}>Edit</button> : null}
         {/* 2.0.0 (#161): Payments module - active withdrawals over zero, not in a Closed Fiscal Year */}
-        {canPrintChecks && editable && t.transaction_type === "WITHDRAWAL" && !t.transfer && Number(t.total) > 0
+        {canPrintChecks && editable && !(fin && !t.electronic_payment && !t.check_printed) && t.transaction_type === "WITHDRAWAL" && !t.transfer && Number(t.total) > 0
           ? <>
               {/* build 13 (product owner, 2026-10-14): one button - the print screen in a dialog over the register */}
               {/* 2.1.1 (product owner, 2026-10-23): an electronic payment has only a letter or envelope to print - with no
@@ -275,10 +277,10 @@ function TxnDetail({ t, manage, canPrintChecks, paymentDocuments, onPrintCheck, 
             </> : null}
         {/* 2.1.0 (#312): Donations module - a deposit's donation lines and receipts (void deposits show their receipts as void) */}
         {canDonations && t.transaction_type === "DEPOSIT" && !t.transfer ? <button onClick={onDonation}>Donation receipt…</button> : null}
-        {editable ? <button className="danger" onClick={onVoid}>Void…</button> : null}
+        {editable && !fin ? <button className="danger" onClick={onVoid}>Void…</button> : null}
         {manage && t.clearable_after_close ? <button onClick={() => setClearing(true)}>Set clear date…</button> : null}
-        {manage && t.status === "VOID" && !t.closed_fiscal_year_protected ? <button onClick={onVoidDate}>Correct date…</button> : null}
-        {manage && t.status === "VOID" && t.transaction_type === "WITHDRAWAL" && !t.transfer && !t.closed_fiscal_year_protected ? <button onClick={onVoidCheck}>Correct check number…</button> : null}
+        {manage && t.status === "VOID" && !t.closed_fiscal_year_protected && !fin ? <button onClick={onVoidDate}>Correct date…</button> : null}
+        {manage && t.status === "VOID" && t.transaction_type === "WITHDRAWAL" && !t.transfer && !t.closed_fiscal_year_protected && !fin ? <button onClick={onVoidCheck}>Correct check number…</button> : null}
       </div>
       {clearing ? <ClearAfterClose t={t} onClose={() => setClearing(false)} onDone={() => { setClearing(false); onChanged(); }} /> : null}
       <Attachments ownerType="transaction" ownerId={t.id} canUpload={manage} canRemove={editable} canReorder={manage && !t.closed_fiscal_year_protected && t.status !== "DELETED"} title="Transaction attachments" />
@@ -372,7 +374,10 @@ export function TxnForm({ account, txn, initial, fys, onClose, onSaved, payment,
   const options = useBudgetOptions(allocs.map((a) => a.fiscal_year_id), type);
   const total = allocs.reduce((s, a) => s + (Number(a.amount) || 0), 0);
   const upd = (i: number, k: keyof Alloc, v: string) => setAllocs(allocs.map((a, j) => (j === i ? { ...a, [k]: v, ...(k === "fiscal_year_id" ? { budget_id: "" } : {}) } : a)));
-  const openFys = fys.filter((y) => y.status !== "CLOSED");
+  // 2.7.1 (#729): a transaction of a finalized year - the figures are shown, disabled
+  const fin = txn?.finalized_fiscal_year;
+  const openFys = fys.filter((y) => y.status !== "CLOSED" && (!y.finalized || allocs.some((a) => a.id && a.fiscal_year_id === String(y.id))));
+  const dateFinal = !fin && nat?.covering?.find((c: any) => c.finalized);
 
   const changeType = (t: string) => {
     if (t === type) return;
@@ -483,25 +488,27 @@ export function TxnForm({ account, txn, initial, fys, onClose, onSaved, payment,
       <GuardedForm onSubmit={submit}>
         <ErrorBox error={err} />
         {txn?.cleared ? <div className="alert warn">This transaction has cleared. Saving changes requires confirmation and is fully audited.</div> : null}
+        {fin ? <div className="alert info" data-testid="finalized-form">{fin.display_name} is finalized for reporting. You can change the entity, clear date, descriptions, notes and attachments. To change anything else, a Budget Manager reopens the year for changes first.</div> : null}
         <p className="muted">Bank account: <b>{account.label}</b> (cannot be changed after creation; wrong-account entries must be voided and re-entered).</p>
         <div className="row">
           {payment || fromDonations ? null : (
             <Field label="Type">
-              <select aria-label="Transaction type" value={type} onChange={(e) => changeType(e.target.value)}>
+              <select aria-label="Transaction type" disabled={!!fin} value={type} onChange={(e) => changeType(e.target.value)}>
                 <option value="WITHDRAWAL">Withdrawal</option><option value="DEPOSIT">Deposit</option>
               </select>
             </Field>
           )}
-          <Field label={payment ? "Check date" : "Transaction date"}><input required type="date" value={h.transaction_date} onChange={(e) => setH({ ...h, transaction_date: e.target.value })} /></Field>
+          <Field label={payment ? "Check date" : "Transaction date"}><input required disabled={!!fin} type="date" value={h.transaction_date} onChange={(e) => setH({ ...h, transaction_date: e.target.value })} /></Field>
           {payment ? null : <Field label="Clear/Post date (blank = uncleared)"><input type="date" value={h.clear_date} onChange={(e) => setH({ ...h, clear_date: e.target.value })} /></Field>}
-          {type === "WITHDRAWAL" && !h.electronic_payment ? <Field label="Check #" hint={payment ? "The number printed on the check you will use (it can also be entered when printing)." : undefined}><input value={h.check_number} onChange={(e) => setH({ ...h, check_number: e.target.value })} /></Field> : null}
+          {type === "WITHDRAWAL" && !h.electronic_payment ? <Field label="Check #" hint={payment ? "The number printed on the check you will use (it can also be entered when printing)." : undefined}><input disabled={!!fin} value={h.check_number} onChange={(e) => setH({ ...h, check_number: e.target.value })} /></Field> : null}
         </div>
         {type === "WITHDRAWAL" && !txn?.transfer ? (
-          <ElectronicFields h={h} setH={setH} />
+          <fieldset className="form-guard" disabled={!!fin}><ElectronicFields h={h} setH={setH} /></fieldset>
         ) : null}
         {nat?.no_fiscal_year ? (
           <div className="alert warn" role="alert">No Fiscal Year covers {h.transaction_date}. Closest configured Fiscal Year: <b>{nat.closest?.label || "none"}</b> (shown for reference only – not assumed correct). Allocations will be flagged for Fiscal Year review.</div>
         ) : null}
+        {dateFinal ? <div className="alert warn" role="alert">{dateFinal.display_name} is finalized for reporting: a transaction dated in it can't be added. Use a date after {dateFinal.end_date}, or ask a Budget Manager to reopen the year for changes.</div> : null}
         {nat?.ambiguous ? <div className="alert warn" role="alert">More than one open Fiscal Year covers this date ({nat.covering.map((c: any) => c.label).join(", ")}). Select the intended Fiscal Year explicitly for each allocation.</div> : null}
         <div className="row">
           <EntityPicker label={type === "WITHDRAWAL" ? "Payee (entity)" : split ? "Default entity (parent uses “Multiple” when entities differ)" : "Entity (payer)"}
@@ -528,28 +535,28 @@ export function TxnForm({ account, txn, initial, fys, onClose, onSaved, payment,
               {a.donation ? <p className="muted">{a.donation}</p> : null}
               <div className="row">
                 <Field label="Fiscal Year">
-                  <select required={needBudget} aria-label={`Allocation ${i + 1} Fiscal Year`} value={a.fiscal_year_id} onChange={(e) => upd(i, "fiscal_year_id", e.target.value)}>
+                  <select required={needBudget} disabled={!!fin} aria-label={`Allocation ${i + 1} Fiscal Year`} value={a.fiscal_year_id} onChange={(e) => upd(i, "fiscal_year_id", e.target.value)}>
                     <option value="">— select —</option>
                     {openFys.map((y) => <option key={y.id} value={y.id}>{y.label}</option>)}
                   </select>
                 </Field>
                 <Field label="Budget">
-                  <select required={needBudget} aria-label={`Allocation ${i + 1} Budget`} value={a.budget_id} onChange={(e) => upd(i, "budget_id", e.target.value)}>
+                  <select required={needBudget} disabled={!!fin} aria-label={`Allocation ${i + 1} Budget`} value={a.budget_id} onChange={(e) => upd(i, "budget_id", e.target.value)}>
                     <option value="">— select —</option>
                     {opts.map((o: any) => <option key={o.id} value={o.id}>{o.label}{o.is_budget_zero ? " ⚠" : o.above_budget ? ` (+${money(o.above_budget)} above budget)` : ` (remaining ${money(o.remaining)})`}</option>)}
                     {a.id && a.budget_id && !opts.some((o: any) => String(o.id) === a.budget_id) ? <option value={a.budget_id}>{txn?.allocations.find((x: any) => x.id === a.id)?.budget.label} (current)</option> : null}
                   </select>
                 </Field>
-                <Field label="Amount"><input required aria-label={`Allocation ${i + 1} Amount`} inputMode="decimal" pattern="\d+(\.\d{1,2})?" value={a.amount} onChange={(e) => upd(i, "amount", e.target.value)} /></Field>
+                <Field label="Amount"><input required disabled={!!fin} aria-label={`Allocation ${i + 1} Amount`} inputMode="decimal" pattern="\d+(\.\d{1,2})?" value={a.amount} onChange={(e) => upd(i, "amount", e.target.value)} /></Field>
                 {fromDonations ? (
                   <>
                     <button type="button" className="small" onClick={() => { const c = [...allocs]; c.splice(i + 1, 0, { ...a, id: undefined, amount: "", files: [] }); setAllocs(c); setSplit(true); }}>Split this donation</button>
                     {allocs.filter((x) => x.donation_line_id === a.donation_line_id).length > 1 ? <button type="button" className="small danger" onClick={() => setAllocs(allocs.filter((_, j) => j !== i))}>Remove</button> : null}
                   </>
-                ) : split && allocs.length > 1 ? <button type="button" className="small danger" onClick={() => setAllocs(allocs.filter((_, j) => j !== i))}>Remove</button> : null}
+                ) : split && !fin && allocs.length > 1 ? <button type="button" className="small danger" onClick={() => setAllocs(allocs.filter((_, j) => j !== i))}>Remove</button> : null}
               </div>
               {a.invoice ? <p className="muted" data-testid={`allocation-${i + 1}-invoice`}>{a.invoice.kind === "REFUND" ? "Refunds" : "Pays"} invoice {a.invoice.number} – unlink it on the invoice to change this line.</p> : null}
-              {canApply && type === "DEPOSIT" && !a.invoice ? (
+              {canApply && !fin && type === "DEPOSIT" && !a.invoice ? (
                 <div className="row" data-testid={`allocation-${i + 1}-apply`}>
                   {applied ? <span>Applied to {applied.invoices.map((x) => `${x.number} (${money(x.amount)})`).join(", ")}
                     {applied.extra === "BUDGET" ? "; the rest stays on this budget" : applied.extra === "CREDIT" ? "; the rest kept as credit" : applied.extra === "REFUND" ? "; the rest refunded" : ""}.</span> : null}
@@ -562,8 +569,8 @@ export function TxnForm({ account, txn, initial, fys, onClose, onSaved, payment,
                   <EntityPicker label={`Allocation ${i + 1} Entity`} entities={entities} value={a.entity_id}
                     onChange={(v) => upd(i, "entity_id", v)} placeholder="Default entity" />
                 ) : null}
-                {type === "WITHDRAWAL" ? <Field label="Invoice #"><input value={a.invoice_number} onChange={(e) => upd(i, "invoice_number", e.target.value)} /></Field> : null}
-                {type === "WITHDRAWAL" ? <Field label="Invoice date"><input type="date" aria-label={`Allocation ${i + 1} Invoice date`} value={a.invoice_date} onChange={(e) => upd(i, "invoice_date", e.target.value)} /></Field> : null}
+                {type === "WITHDRAWAL" ? <Field label="Invoice #"><input disabled={!!fin} value={a.invoice_number} onChange={(e) => upd(i, "invoice_number", e.target.value)} /></Field> : null}
+                {type === "WITHDRAWAL" ? <Field label="Invoice date"><input disabled={!!fin} type="date" aria-label={`Allocation ${i + 1} Invoice date`} value={a.invoice_date} onChange={(e) => upd(i, "invoice_date", e.target.value)} /></Field> : null}
                 <Field label="Description"><input maxLength={500} value={a.description} onChange={(e) => upd(i, "description", e.target.value)} /></Field>
                 <Field label="Notes"><input value={a.notes} onChange={(e) => upd(i, "notes", e.target.value)} /></Field>
               </div>
@@ -582,7 +589,7 @@ export function TxnForm({ account, txn, initial, fys, onClose, onSaved, payment,
           );
         })}
         <div className="row">
-          {fromDonations ? null : <button type="button" onClick={toggleSplit}>{payment ? (split ? "Only one invoice" : "More than one invoice") : split ? "Convert to single allocation" : "Split transaction"}</button>}
+          {fromDonations || fin ? null : <button type="button" onClick={toggleSplit}>{payment ? (split ? "Only one invoice" : "More than one invoice") : split ? "Convert to single allocation" : "Split transaction"}</button>}
           {split && !fromDonations ? <button type="button" onClick={() => setAllocs([...allocs, blankAlloc(allocs[0].fiscal_year_id)])}>{payment ? "+ Add invoice" : "+ Add allocation"}</button> : null}
           <span className="total">{payment ? "Check amount (total of the invoices)" : "Total (derived from allocations)"}: <b>{money(total.toFixed(2))}</b></span>
         </div>
@@ -731,7 +738,7 @@ function TransferForm({ accounts, fromId, fys, onClose, onSaved }: any) {
         <Field label="Fiscal Year (only needed if ambiguous)">
           <select value={f.fiscal_year_id} onChange={(e) => setF({ ...f, fiscal_year_id: e.target.value })}>
             <option value="">Automatic</option>
-            {fys.filter((y: any) => y.status !== "CLOSED").map((y: any) => <option key={y.id} value={y.id}>{y.label}</option>)}
+            {fys.filter((y: any) => y.status !== "CLOSED" && !y.finalized).map((y: any) => <option key={y.id} value={y.id}>{y.label}</option>)}
           </select>
         </Field>
         <EntityPicker label="Entity" entities={entities} value={f.entity_id} onChange={(v) => setF({ ...f, entity_id: v })} placeholder="Type to search (optional)" />
@@ -827,7 +834,7 @@ function VoidDateForm({ txn, fys, onClose, onSaved }: any) {
           <Field label="Fiscal Year (only needed if ambiguous)">
             <select value={fy} onChange={(e) => setFy(e.target.value)}>
               <option value="">Automatic</option>
-              {fys.filter((y: any) => y.status !== "CLOSED").map((y: any) => <option key={y.id} value={y.id}>{y.label}</option>)}
+              {fys.filter((y: any) => y.status !== "CLOSED" && !y.finalized).map((y: any) => <option key={y.id} value={y.id}>{y.label}</option>)}
             </select>
           </Field>
         ) : null}
@@ -864,7 +871,7 @@ function ZeroVoidForm({ account, initial, fys, onClose, onSaved }: any) {
         <Field label="Fiscal Year (only needed if ambiguous)">
           <select value={f.fiscal_year_id} onChange={(e) => setF({ ...f, fiscal_year_id: e.target.value })}>
             <option value="">Automatic</option>
-            {fys.filter((y: any) => y.status !== "CLOSED").map((y: any) => <option key={y.id} value={y.id}>{y.label}</option>)}
+            {fys.filter((y: any) => y.status !== "CLOSED" && !y.finalized).map((y: any) => <option key={y.id} value={y.id}>{y.label}</option>)}
           </select>
         </Field>
         <Field label="Void reason (required)"><textarea required value={f.void_reason} onChange={(e) => setF({ ...f, void_reason: e.target.value })} /></Field>
@@ -1211,7 +1218,7 @@ function Share({ part, total }: { part: string; total: string }) {
 function DeleteTxnButton({ txn, onDeleted }: { txn: any; onDeleted: () => void }) {
   const { can } = useMe();
   const [open, setOpen] = useState(false);
-  if (!can("transaction.delete") || txn.status !== "ACTIVE" || txn.closed_fiscal_year_protected) return null;
+  if (!can("transaction.delete") || txn.status !== "ACTIVE" || txn.closed_fiscal_year_protected || txn.finalized_fiscal_year) return null;
   if (txn.clear_date) {
     return <span className="muted small delete-apart" title="Remove the clear date first if it is on the wrong transaction">Cleared transactions cannot be deleted</span>;
   }

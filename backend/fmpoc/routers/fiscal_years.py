@@ -8,13 +8,19 @@ from sqlalchemy.orm import Session
 from ..deps import Ctx, get_db, require
 from ..models import FiscalYear
 from ..schemas import (ApprovalNoAttachmentIn, FiscalYearApproveIn, FiscalYearCloseIn, FiscalYearContinuityIn,
-                       FiscalYearCreateIn, FiscalYearUpdateIn)
+                       FiscalYearCreateIn, FiscalYearFinalizeIn, FiscalYearReopenIn, FiscalYearUpdateIn)
 from ..services import budgets as bsvc
+from ..services import finalization
 from ..services import fiscal_years as svc
 from ..services import register as rsvc
 from ..services.common import get_scoped
 
 router = APIRouter(prefix="/api/fiscal-years", tags=["fiscal-years"])
+
+
+def _today() -> dt.date:
+    """Computed per request (tests set their own date)."""
+    return dt.date.today()
 
 
 @router.get("")
@@ -49,6 +55,7 @@ def detail(fy_id: int, db: Session = Depends(get_db), ctx: Ctx = Depends(require
     fy = get_scoped(db, FiscalYear, fy_id, ctx, "Fiscal Year")
     from ..services import bank_accounts as bank
     return {**svc.out(fy), "budgets": bsvc.tree(db, fy), "closure": svc.closure_check(db, fy),
+            "finalization": finalization.detail(db, ctx, fy, _today()),              # 2.7.1 (#729)
             "document_counts": svc.fy_document_counts(db, fy),
             "balance_changes_after_close": bank.changes_after_close(db, fy)}      # 2.3.0 (#391)
 
@@ -86,6 +93,24 @@ def approval_no_attachment(fy_id: int, body: ApprovalNoAttachmentIn, db: Session
                            ctx: Ctx = Depends(require("fiscal_year.manage"))):
     fy = svc.set_approval_no_attachment(db, ctx, get_scoped(db, FiscalYear, fy_id, ctx, "Fiscal Year"),
                                         body.no_attachment, body.reason)
+    db.commit()
+    return svc.out(fy)
+
+
+@router.post("/{fy_id}/finalize")
+def finalize(fy_id: int, body: FiscalYearFinalizeIn, db: Session = Depends(get_db),
+             ctx: Ctx = Depends(require("fiscal_year.manage"))):
+    """2.7.1 (#729): final for reporting before it is closed (BR-FY-FINAL-001)."""
+    fy = finalization.finalize(db, ctx, get_scoped(db, FiscalYear, fy_id, ctx, "Fiscal Year"), body.confirm, _today())
+    db.commit()
+    return svc.out(fy)
+
+
+@router.post("/{fy_id}/reopen")
+def reopen(fy_id: int, body: FiscalYearReopenIn, db: Session = Depends(get_db),
+           ctx: Ctx = Depends(require("fiscal_year.manage"))):
+    """2.7.1 (#729): Reopen for changes, with a reason (BR-FY-FINAL-004)."""
+    fy = finalization.reopen(db, ctx, get_scoped(db, FiscalYear, fy_id, ctx, "Fiscal Year"), body.reason)
     db.commit()
     return svc.out(fy)
 
